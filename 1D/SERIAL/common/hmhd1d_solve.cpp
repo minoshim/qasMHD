@@ -2,6 +2,8 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <vector>
 
 void HMHD1D::ideal(double dt)
@@ -317,6 +319,23 @@ void HMHD1D::crcte(double *fbt, double *fen, int nm, const double *bt, const dou
   }
 }
 
+namespace {
+
+void bound_electric_face(double *f, int nx, int xoff, int dnx)
+{
+  if (dnx == -1){
+    // An odd field vanishes on the two physical boundary faces.
+    f[xoff]=0.0;
+    f[nx-xoff]=0.0;
+  } else if (dnx != 0 && dnx != 1){
+    std::fprintf(stderr,"Unsupported Hall electric-field boundary flag %d\n",dnx);
+    std::exit(EXIT_FAILURE);
+  }
+  bc1d(f,nx,xoff,dnx,1);
+}
+
+}
+
 void HMHD1D::enew2eorg(double *enew, double *eorg, const double *ro, int dnx)
 /* Convert Enew => Eorg */
 /* ro is number density and de is electron inertia length (both are normalized) */
@@ -324,19 +343,17 @@ void HMHD1D::enew2eorg(double *enew, double *eorg, const double *ro, int dnx)
 {
   const double fac=(de*de)/(dx*dx);
   const auto func_d2f=df2[ODR-1];
-  double *p[]={eorg,enew};
-  int dnxs[]={dnx};
 
   /* Boundary condition for Enew */
-  bound(&p[1],1,dnxs);
+  bound_electric_face(enew,nx,xoff,dnx);
 
-  for (int i=xoff;i<nx-xoff;i++){
+  for (int i=xoff;i<=nx-xoff;i++){
     int ss=i;
     eorg[ss]=enew[ss]-fac*func_d2f(&enew[ss])/ro[ss];
   }
   
   /* Boundary condition for Eorg (output) */
-  bound(&p[0],1,dnxs);
+  bound_electric_face(eorg,nx,xoff,dnx);
 }
 
 void HMHD1D::eorg2enew(double *eorg, double *enew, const double *ro, int dnx)
@@ -366,49 +383,54 @@ int HMHD1D::eorg2enew_cg(double *eorg, double *enew, const double *ro, int dnx)
   double *pk=rk+nx_size;
   double *ap=pk+nx_size;
   const auto func_d2f=df2[ODR-1];
-  double *p[]={eorg,enew,pk};
-  int dnxs[]={dnx};
+  const int left=xoff, right=nx-xoff;
+  const int first=(dnx == -1) ? left+1 : left;
+  const int last=(dnx == -1) ? right-1 : right;
+  // Half weights count one periodic face and symmetrize the Neumann stencil.
+  const auto weight=[left,right](int i){
+    return (i == left || i == right) ? 0.5 : 1.0;
+  };
 
   /* Initialize */
-  bound(&p[1],1,dnxs); /* Boundary condition for Enew */
+  bound_electric_face(enew,nx,xoff,dnx); /* Boundary condition for Enew */
   numer=0.0;
-  for (i=xoff;i<nx-xoff;i++){
+  for (i=first;i<=last;i++){
     ss=i;
     rk[ss]=ro[ss]*eorg[ss]-(ro[ss]*enew[ss]-fac*func_d2f(&enew[ss]));
     pk[ss]=rk[ss];
-    numer+=rk[ss]*rk[ss];
-    anormf+=std::fabs(rk[ss]);
+    numer+=weight(i)*rk[ss]*rk[ss];
+    anormf+=weight(i)*std::fabs(rk[ss]);
   }
 
   /* Iteration */
   do{
 
-    bound(&p[2],1,dnxs); /* Boundary condition for Pk */
+    bound_electric_face(pk,nx,xoff,dnx); /* Boundary condition for Pk */
     denom=0.0;
-    for (i=xoff;i<nx-xoff;i++){
+    for (i=first;i<=last;i++){
       ss=i;
       ap[ss]=(ro[ss]*pk[ss]-fac*func_d2f(&pk[ss]));
-      denom+=pk[ss]*ap[ss];
+      denom+=weight(i)*pk[ss]*ap[ss];
     }
     coef=(denom == 0)?0:numer/denom;
 
     anorm=0.0;
-    for (i=xoff;i<nx-xoff;i++){
+    for (i=first;i<=last;i++){
       ss=i;
       enew[ss]+=coef*pk[ss];
       rk[ss]-=coef*ap[ss];
-      anorm+=std::fabs(rk[ss]);
+      anorm+=weight(i)*std::fabs(rk[ss]);
     }
     
     denom=numer;
     numer=0.0;
-    for (i=xoff;i<nx-xoff;i++){
+    for (i=first;i<=last;i++){
       ss=i;
-      numer+=rk[ss]*rk[ss];
+      numer+=weight(i)*rk[ss]*rk[ss];
     }
     coef=(denom == 0)?0:numer/denom;
 
-    for (i=xoff;i<nx-xoff;i++){
+    for (i=first;i<=last;i++){
       ss=i;
       pk[ss]=rk[ss]+coef*pk[ss];
     }
@@ -416,7 +438,7 @@ int HMHD1D::eorg2enew_cg(double *eorg, double *enew, const double *ro, int dnx)
   } while( (anorm > eps*anormf) && (++cnt < cmax) );
 
   /* Boundary condition for Enew (output) */
-  bound(&p[1],1,dnxs);
+  bound_electric_face(enew,nx,xoff,dnx);
 
   return cmax-cnt;		/* If zero, iteration does NOT converge */
 }
