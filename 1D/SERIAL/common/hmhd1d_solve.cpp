@@ -392,6 +392,7 @@ int HMHD1D::eorg2enew_cg(double *eorg, double *enew, const double *ro, int dnx)
   };
 
   /* Initialize */
+  bound_electric_face(eorg,nx,xoff,dnx); /* Boundary condition for Eorg */
   bound_electric_face(enew,nx,xoff,dnx); /* Boundary condition for Enew */
   numer=0.0;
   for (i=first;i<=last;i++){
