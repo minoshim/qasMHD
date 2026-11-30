@@ -2,7 +2,7 @@
 This problem demonstrates the Hall-MHD version of the standard MHD shock tube problems adopted in `1D/SERIAL/shock`.<br>
 Due to the dispersive nature of Hall-MHD, discontinuous jumps and smooth rarefaction waves of MHD solutions may be distorted.
 
-The three panels show the Hall-MHD Brio & Wu density profile at `t=0.100` with ion inertia length *d<sub>i</sub>=0.001* (set `NUM=2` in `mhd1d_init_.cpp`). At 400 cells (left), the grid spacing is larger than the ion inertia length and the profile is close to the MHD solution. At 1600 cells (middle), the finer grid resolves a dispersive wave train. The right panel uses the same fine grid with an artificial electron inertia length of one grid spacing (*d<sub>e</sub>=&Delta;x=0.000625*).
+The three panels show the Hall-MHD Brio & Wu density profile at `t=0.100` with ion inertia length *d<sub>i</sub>=0.001* (set `NUM=2` in `mhd1d_init_.cpp`)[^1]. At 400 cells (left), the grid spacing is larger than the ion inertia length and the profile is close to the MHD solution. At 1600 cells (middle), the finer grid resolves a dispersive wave train. The right panel uses the same fine grid with an artificial electron inertia length of one grid spacing (*d<sub>e</sub>=&Delta;x=0.000625*).
 
 | 400 cells · `D_ELE=0` | 1600 cells · `D_ELE=0` | 1600 cells · `D_ELE=1` |
 |:---:|:---:|:---:|
