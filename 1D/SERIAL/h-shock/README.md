@@ -26,7 +26,7 @@ To reproduce a panel, set `XMESH` and `D_ELE` in `mymacros.hpp` to the values ab
 
 Density and transverse magnetic fields are reflected evenly at both boundaries. The [Hall solver](../common/hmhd1d_solve.cpp) reflects the transverse Hall velocities `hy` and `hz` with opposite sign because they depend on the spatial derivatives of `Bz` and `By`, respectively.
 
-With artificial electron inertia (`D_ELE > 0`), the filter solves for the tangential electric field at both physical boundary faces. It imposes a zero normal derivative at each end by reflecting the field evenly into the ghost region. Each endpoint carries half weight in the conjugate-gradient inner products so that the discrete operator is self-adjoint.
+With `D_ELE > 0`, the filtered tangential electric field has zero normal derivative at both ends.
 
 ## License
 
