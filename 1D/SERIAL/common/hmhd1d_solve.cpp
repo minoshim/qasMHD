@@ -296,20 +296,26 @@ void HMHD1D::crcte(double *fbt, double *fen, int nm, const double *bt, const dou
 // fbt = Flux for B(y,z) (= -ez or +ey)
 // fen = Flux for energy
 // bt  = +by or +bz at cell center
+// ro  = density at cell center
 {
   int i,ss;
   const std::size_t nx_size=static_cast<std::size_t>(nx);
-  const std::size_t required_size=3*nx_size;
+  const std::size_t required_size=4*nx_size;
   static thread_local std::vector<double> work;
   if (work.size() != required_size) work.resize(required_size);
   double *etmp=work.data();
   double *dummy=etmp+2*nx_size;
+  double *ro_face=etmp+3*nx_size;
   for (i=0;i<nx;i++){
     ss=i;
     etmp[0*nx+ss]=etmp[1*nx+ss]=fbt[nm*ss];
     dummy[ss]=1.0;
   }
-  // eorg2enew(&etmp[0*nx],&etmp[1*nx],ro,dnx);
+  for (i=1;i<nx;i++){
+    ss=i;
+    ro_face[ss]=0.5*(ro[ss-1]+ro[ss]);
+  }
+  // eorg2enew(&etmp[0*nx],&etmp[1*nx],ro_face,dnx);
   eorg2enew(&etmp[0*nx],&etmp[1*nx],dummy,dnx);
   for (i=1;i<nx;i++){
     ss=i;
@@ -331,6 +337,7 @@ int cg_failure(int iteration, const char *reason)
 
 void bound_electric_face(double *f, int nx, int xoff, int dnx)
 {
+  // Set boundary condition for cell-face electric fleid
   if (dnx == -1){
     // An odd field vanishes on the two physical boundary faces.
     f[xoff]=0.0;
@@ -347,6 +354,7 @@ void bound_electric_face(double *f, int nx, int xoff, int dnx)
 void HMHD1D::enew2eorg(double *enew, double *eorg, const double *ro, int dnx)
 /* Convert Enew => Eorg at cell faces */
 /* ro is number density and de is electron inertia length (both are normalized) */
+// ro should be defined at cell face (not center)
 /* Boundary condition included */
 {
   const double fac=(de*de)/(dx*dx);
@@ -375,6 +383,7 @@ void HMHD1D::eorg2enew(double *eorg, double *enew, const double *ro, int dnx)
 int HMHD1D::eorg2enew_cg(double *eorg, double *enew, const double *ro, int dnx)
 /* Convert Eorg => Enew at cell faces with Conjugate Gradient method */
 /* ro is number density and de is electron inertia length (both are normalized) */
+// ro should be defined at cell face (not center)
 /* Boundary condition included */
 {
   int i,ss;
