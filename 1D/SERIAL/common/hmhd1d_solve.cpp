@@ -312,14 +312,21 @@ void HMHD1D::crcte(double *fbt, double *fen, int nm, const double *bt, const dou
   eorg2enew(&etmp[0*nx],&etmp[1*nx],dummy,dnx);
   for (i=1;i<nx;i++){
     ss=i;
-    double de=etmp[1*nx+ss]-etmp[0*nx+ss];
+    // The filter has applied boundary conditions to its copy of the input.
+    const double delta_e=etmp[nx+ss]-fbt[nm*ss];
     double bb=0.5*(bt[ss-1]+bt[ss]);
     fbt[nm*ss]=etmp[1*nx+ss];
-    fen[nm*ss]+=de*bb;
+    fen[nm*ss]+=delta_e*bb;
   }
 }
 
 namespace {
+
+int cg_failure(int iteration, const char *reason)
+{
+  std::fprintf(stderr,"Hall electric-field CG failed at iteration %d: %s\n",iteration,reason);
+  return 0;
+}
 
 void bound_electric_face(double *f, int nx, int xoff, int dnx)
 {
@@ -361,7 +368,7 @@ void HMHD1D::eorg2enew(double *eorg, double *enew, const double *ro, int dnx)
 {
   int cnt;
   cnt=eorg2enew_cg(eorg,enew,ro,dnx);
-  if (!cnt) puts("emhd_eorg2enew: Not converged!!");
+  if (!cnt) std::exit(EXIT_FAILURE);
 }
 
 int HMHD1D::eorg2enew_cg(double *eorg, double *enew, const double *ro, int dnx)
@@ -403,6 +410,9 @@ int HMHD1D::eorg2enew_cg(double *eorg, double *enew, const double *ro, int dnx)
     anormf+=weight(i)*std::fabs(rk[ss]);
   }
 
+  if (!std::isfinite(anormf) || !std::isfinite(numer)) return cg_failure(0,"nonfinite initial residual");
+  if (anormf == 0.0) return cmax;
+
   /* Iteration */
   do{
 
@@ -413,12 +423,15 @@ int HMHD1D::eorg2enew_cg(double *eorg, double *enew, const double *ro, int dnx)
       ap[ss]=(ro[ss]*pk[ss]-fac*func_d2f(&pk[ss]));
       denom+=weight(i)*pk[ss]*ap[ss];
     }
-    coef=(denom == 0)?0:numer/denom;
+    if (!std::isfinite(denom) || denom <= 0.0) return cg_failure(cnt+1,"nonpositive or nonfinite p.Ap");
+    coef=numer/denom;
+    if (!std::isfinite(coef) || coef <= 0.0) return cg_failure(cnt+1,"nonpositive or nonfinite alpha");
 
     anorm=0.0;
     for (i=first;i<=last;i++){
       ss=i;
       enew[ss]+=coef*pk[ss];
+      if (!std::isfinite(enew[ss])) return cg_failure(cnt+1,"nonfinite electric field");
       rk[ss]-=coef*ap[ss];
       anorm+=weight(i)*std::fabs(rk[ss]);
     }
@@ -429,7 +442,9 @@ int HMHD1D::eorg2enew_cg(double *eorg, double *enew, const double *ro, int dnx)
       ss=i;
       numer+=weight(i)*rk[ss]*rk[ss];
     }
-    coef=(denom == 0)?0:numer/denom;
+    if (!std::isfinite(anorm) || !std::isfinite(numer)) return cg_failure(cnt+1,"nonfinite residual");
+    coef=numer/denom;
+    if (!std::isfinite(coef) || (coef == 0.0 && anorm > eps*anormf)) return cg_failure(cnt+1,"invalid beta");
 
     for (i=first;i<=last;i++){
       ss=i;
@@ -437,6 +452,8 @@ int HMHD1D::eorg2enew_cg(double *eorg, double *enew, const double *ro, int dnx)
     }
     
   } while( (anorm > eps*anormf) && (++cnt < cmax) );
+
+  if (cnt == cmax) return cg_failure(cnt,"iteration limit reached");
 
   /* Boundary condition for Enew (output) */
   bound_electric_face(enew,nx,xoff,dnx);
