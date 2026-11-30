@@ -42,9 +42,10 @@ void conv_d2f(float *valo, const double *vali, int n); /* convert double (vali) 
 
 void conv_f2d(double *valo, const float *vali, int n); /* convert single (vali) to double (valo) presicion */
 
-void bc1d(double *f, int nx, int xoff, int dnx);
+void bc1d(double *f, int nx, int xoff, int dnx, int stx=0);
 /* 1D boundary condition */
 /* xoff = number of ghost cell */
+// Set stx=1 for cell face quantity such as numerical flux
 /* dn: 0 for periodic, -1 for Dirichlet, +1 for Neumann, -2 for zero-fix, +2 for open condition */
 
 void bc2d(double *f, int nx, int ny, int xoff, int yoff,

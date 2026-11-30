@@ -41,7 +41,7 @@ void conv_f2d(double *valo, const float *vali, int n)
   for (i=0;i<n;i++) valo[i]=(double)vali[i];
 }
 
-void bc1d(double *f, int nx, int xoff, int dnx)
+void bc1d(double *f, int nx, int xoff, int dnx, int stx)
 /* 1D boundary condition */
 /* dn: 0 for periodic, -1 for Dirichlet, +1 for Neumann, -2 for zero-fix, +2 for open condition */
 {
@@ -55,14 +55,22 @@ void bc1d(double *f, int nx, int xoff, int dnx)
   } else if (abs(dnx) == 1){
     /* Dirichlet (dn = -1) or Neumann (dn = +1) */
     for (i=0;i<xoff;i++){
-      f[i]=dnx*f[2*xoff-1-i];
-      f[nx-1-i]=dnx*f[nx-2*xoff+i];
+      /* Left */
+      f[i]=dnx*f[2*xoff-1+stx-i];
+    }
+    for (i=0;i<xoff-stx;i++){
+      /* Right */
+      f[nx-1-i]=dnx*f[nx-2*xoff+stx+i];
     }
   } else if (abs(dnx) == 2){
     /* Zero-fix (dn = -2) or Open (dn = +2) */
     for (i=0;i<xoff;i++){
+      /* Left */
       f[i]=0.25*(2+dnx)*f[xoff];
-      f[nx-1-i]=0.25*(2+dnx)*f[nx-1-xoff];
+    }
+    for (i=0;i<xoff-stx;i++){
+      /* Right */
+      f[nx-1-i]=0.25*(2+dnx)*f[nx-1-xoff+stx];
     }
   }
 }
