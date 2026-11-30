@@ -292,10 +292,10 @@ void HMHD1D::hall_(double dt)
 // Reference: Amano, 2015, JCP
 
 void HMHD1D::crcte(double *fbt, double *fen, int nm, const double *bt, const double *ro, int dnx)
-// Correct electric field by electron inertia
+// Correct cell-face electric field by electron inertia
 // fbt = Flux for B(y,z) (= -ez or +ey)
 // fen = Flux for energy
-// bt  = +by or +bz
+// bt  = +by or +bz at cell center
 {
   int i,ss;
   const std::size_t nx_size=static_cast<std::size_t>(nx);
@@ -345,7 +345,7 @@ void bound_electric_face(double *f, int nx, int xoff, int dnx)
 }
 
 void HMHD1D::enew2eorg(double *enew, double *eorg, const double *ro, int dnx)
-/* Convert Enew => Eorg */
+/* Convert Enew => Eorg at cell faces */
 /* ro is number density and de is electron inertia length (both are normalized) */
 /* Boundary condition included */
 {
@@ -373,7 +373,7 @@ void HMHD1D::eorg2enew(double *eorg, double *enew, const double *ro, int dnx)
 }
 
 int HMHD1D::eorg2enew_cg(double *eorg, double *enew, const double *ro, int dnx)
-/* Convert Eorg => Enew with Conjugate Gradient method */
+/* Convert Eorg => Enew at cell faces with Conjugate Gradient method */
 /* ro is number density and de is electron inertia length (both are normalized) */
 /* Boundary condition included */
 {
