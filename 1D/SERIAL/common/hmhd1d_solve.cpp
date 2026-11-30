@@ -231,7 +231,8 @@ void HMHD1D::hall_(double dt)
       for (i=3;i<nx-2;i++){
 	ss=i;	
 	double flux[8]={0},bn=0.5*(ul[nm*ss+4]+ur[nm*ss+4]);
-	double rn=min(ul[nm*ss+0],ur[nm*ss+0]);
+	// double rn=min(ul[nm*ss+0],ur[nm*ss+0]);
+	double rn=min(ro[ss-1],ro[ss]); // Conservative estimate
 	double smax=0.0;
 	smax+=max(std::fabs(ul[nm*ss+1]),std::fabs(ur[nm*ss+1])); // Hall velocity
 	smax+=vphix*std::fabs(bn/rn); // Whistler velocity
