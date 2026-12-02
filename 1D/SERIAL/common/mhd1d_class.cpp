@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -87,6 +88,22 @@ void MHD1D::setdt(int flg)
   }
 }
 
+double MHD1D::advance_time(int flg)
+{
+  const double remaining=tmax-tim;
+  const bool last_step=flg && dt >= remaining;
+  const double dt_step=last_step ? remaining : dt;
+  const double next_time=last_step ? tmax : tim+dt_step;
+  if (!std::isfinite(dt) || !std::isfinite(next_time) || next_time <= tim ||
+      n == std::numeric_limits<int>::max()){
+    std::fprintf(stderr,"Cannot advance time at step %d (t=%.17g, dt=%.17g).\n",n,tim,dt);
+    std::exit(EXIT_FAILURE);
+  }
+  ++n;
+  tim=next_time;
+  return dt_step;
+}
+
 void MHD1D::exec_(int flg)
 {
   // Run simulation.
@@ -95,16 +112,16 @@ void MHD1D::exec_(int flg)
 
   if (n == 0) dout_();
   
-  while( (flg)?(n++ < nmax && tim < tmax):(n++ < nmax) ){
-    tim+=dt;
+  while(flg ? (tim < tmax) : (n < nmax)){
+    const double dt_step=advance_time(flg);
 
     bound(val,nm,dnxs);
-    ideal(dt);
+    ideal(dt_step);
     setdt(flg*(n % 2 == 0));
     
     if ( (flg)?(tim >= trec):((n % nrec) == 0) ){
       cnt++;
-      trec+=dtrec;
+      trec=(cnt+1.0)*dtrec;
       dout_();
     }
   }

@@ -22,26 +22,26 @@ void HMHD1D::exec_(int flg)
 
   if (n == 0) dout_();
   
-  while( (flg)?(n++ < nmax && tim < tmax):(n++ < nmax) ){
-    tim+=dt;
+  while(flg ? (tim < tmax) : (n < nmax)){
+    const double dt_step=advance_time(flg);
 
     bound(val,nm,dnxs);
 
-    // Syb-cycling of Hall term
+    // Sub-cycling of Hall term
     if (di != 0){
-      int hmax=1+(int)(dt/haldt());
+      const int hmax=1+static_cast<int>(dt_step/haldt());
       for (int h=0;h<hmax;h++){
-	hall_(dt/hmax);
+	hall_(dt_step/hmax);
 	bound(val,nm,dnxs);
       }
     }
     
-    HMHD1D::ideal(dt);
+    HMHD1D::ideal(dt_step);
     setdt(flg*(n % 2 == 0));
     
     if ( (flg)?(tim >= trec):((n % nrec) == 0) ){
       cnt++;
-      trec+=dtrec;
+      trec=(cnt+1.0)*dtrec;
       dout_();
     }
   }

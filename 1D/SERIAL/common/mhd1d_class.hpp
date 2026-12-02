@@ -43,6 +43,7 @@ protected:
   double tim=0.0;		// Simulation time
   double trec=dtrec;		// Time for next record
   void setup_grid(double, double); // Set computational domain and grid
+  double advance_time(int flg); // Advance the clock and return the step used by the solvers
   void bound(double *val[], int nm, const int dnxs[]); // Set boundary condition
   void ideal(double);		// ideal MHD solver
   void dout_();			// Output data
