@@ -74,6 +74,11 @@ void MHD1D::setdt(int flg)
     for (int i=xoff;i<nx-xoff;i++){
       prmtv(i);
       vtmp=std::fabs(vx[i])+vfast(i);
+      if (!std::isfinite(vtmp)){
+        std::fprintf(stderr,"Nonfinite wave speed in setdt(): i=%d, x=%.17g, speed=%.17g\n",
+                     i,x[i],vtmp);
+        std::exit(EXIT_FAILURE);
+      }
       if (vtmp > vmax) vmax=vtmp;
     }
     dt=cfl*dx/vmax;
