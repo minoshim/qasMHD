@@ -29,10 +29,11 @@ protected:
   void hallv(int i)
   {
     // Get Hall velocity -(di/n)*rotB
+    constexpr auto func_rotc=(ODR <= 2) ? rotc : rotc_4th;
     double fac=di/ro[i];
     hx[i]=0.0;
-    hy[i]=-fac*rotc(&cz[i],&cx[i],0.0,idx,0,1);
-    hz[i]=-fac*rotc(&cx[i],&cy[i],idx,0.0,1,0);
+    hy[i]=-fac*func_rotc(&cz[i],&cx[i],0.0,idx,0,1);
+    hz[i]=-fac*func_rotc(&cx[i],&cy[i],idx,0.0,1,0);
   }
 };
 

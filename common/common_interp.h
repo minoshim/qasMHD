@@ -42,6 +42,14 @@ inline double rotc(const double *cx, const double *cy, double idx, double idy, i
   return 0.5*((cy[+xoffset]-cy[-xoffset])*idx-(cx[+yoffset]-cx[-yoffset])*idy);
 }
 
+/* Fourth-order cell-centered curl from centered curls at spacings h and 2h. */
+inline double rotc_4th(const double *cx, const double *cy, double idx, double idy, int xoffset, int yoffset)
+{
+  const double fine=rotc(cx,cy,idx,idy,xoffset,yoffset);
+  const double coarse=rotc(cx,cy,0.5*idx,0.5*idy,2*xoffset,2*yoffset);
+  return (4.0*fine-coarse)/3.0;
+}
+
 /* Linear interpolation */
 /* f = address @ i, *fl = left state @ i+1/2, *fr = Right state @i-1/2 */
 void cal_flr_1st(const double *f, double *fl, double *fr); /* 1st order */

@@ -14,10 +14,16 @@ DIRL := $(DIR0)
 OBJDIR ?= build
 TARGET ?= a.out
 DATADIR ?= dat
+HALL ?= 0
 DISSIPATION ?= 0
 GRAVITY ?= 0
 RSST ?= 0
 
+ifneq ($(HALL),0)
+ifneq ($(HALL),1)
+$(error HALL must be either 0 or 1)
+endif
+endif
 ifneq ($(DISSIPATION),0)
 ifneq ($(DISSIPATION),1)
 $(error DISSIPATION must be either 0 or 1)
@@ -35,6 +41,9 @@ endif
 endif
 
 COMMON_NAMES := mhd2d_class mhd2d_solve
+ifeq ($(HALL),1)
+COMMON_NAMES += hmhd2d_class hmhd2d_solve
+endif
 ifeq ($(DISSIPATION),1)
 COMMON_NAMES += dmhd2d_class dmhd2d_solve
 endif
