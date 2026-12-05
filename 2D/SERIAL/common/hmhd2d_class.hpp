@@ -1,0 +1,41 @@
+#ifndef QASMHD_HMHD2D_CLASS_HPP
+#define QASMHD_HMHD2D_CLASS_HPP
+
+#include "mhd2d_class.hpp"
+
+class HMHD2D: public MHD2D{
+
+public:
+  void paras();                 // Case-specific parameters, including di=D_ION
+  double haldt();               // Hall CFL step, given filled magnetic and density ghosts
+  void exec_(int);              // Run Hall subcycles followed by each ideal MHD step
+  HMHD2D();
+  ~HMHD2D() override;
+
+protected:
+  double *const hx,*const hy,*const hz; // Cell-centered Hall velocity
+  double di=0.0;                // Normalized ion inertial length
+  // Advance one Hall substep. The caller supplies a Hall-stable dt and filled ghosts.
+  void hall_(double dt);
+
+  void hallv(int ss)
+  {
+    hallv(ss,1.0/dx,1.0/dy);
+  }
+
+private:
+  static constexpr auto func_rotc=(ODR <= 2) ? rotc : rotc_4th;
+
+  // h = -(di/rho) curl(B) with d/dz = 0. Grid sweeps reuse idx and idy.
+  void hallv(int ss, double idx, double idy, bool include_hz=true)
+  {
+    const double fac=di/ro[ss];
+    // The absent z derivatives need no centered Bx or By for the in-plane drift.
+    const double zero=0.0;
+    hx[ss]=-fac*func_rotc(&zero,&cz[ss],idy,0.0,nx,0);
+    hy[ss]=-fac*func_rotc(&cz[ss],&zero,0.0,idx,0,1);
+    if (include_hz) hz[ss]=-fac*func_rotc(&cx[ss],&cy[ss],idx,idy,1,nx);
+  }
+};
+
+#endif
