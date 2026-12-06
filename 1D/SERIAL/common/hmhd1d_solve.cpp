@@ -16,8 +16,9 @@ void HMHD1D::ideal(double dt)
   const auto func_flux=riemann[RMN];
   const auto func_lr=interpol[ODR-1];
   const auto func_df=df1[ODR-1];
-  const std::size_t work_size=static_cast<std::size_t>(nm)*static_cast<std::size_t>(nx);
-  const std::size_t required_size=4*work_size;
+  const std::size_t nx_size=static_cast<std::size_t>(nx);
+  const std::size_t work_size=nm*nx_size;
+  const std::size_t required_size=4*work_size+(de != 0 ? 2*nx_size : 0);
   static thread_local std::vector<double> work;
   if (work.size() != required_size) work.resize(required_size);
   double *ut=work.data();
@@ -101,13 +102,8 @@ void HMHD1D::ideal(double dt)
       }
 
       // E-field correction by "artificial" electron inertia
-#ifdef _OPENMP
-#pragma omp single
-#endif
       if (de != 0){
-	// Following routine called from single thread, NOT parallelized
-	crcte(&fx[5],&fx[7],nm,cy,ro,dnxs[1]*dnxs[5]);
-	crcte(&fx[6],&fx[7],nm,cz,ro,dnxs[1]*dnxs[6]);
+	crcte_pair(fx,fx+work_size);
       }
 
       /* Update */
@@ -150,8 +146,9 @@ void HMHD1D::hall_(double dt)
     return velocity_bc; // Keep the prescribed velocity BC for other boundary types.
   };
   const int hall_dnxs[]={dnxs[1],hall_bc(dnxs[6],dnxs[2]),hall_bc(dnxs[5],dnxs[3])};
-  const std::size_t work_size=static_cast<std::size_t>(nm)*static_cast<std::size_t>(nx);
-  const std::size_t required_size=4*work_size;
+  const std::size_t nx_size=static_cast<std::size_t>(nx);
+  const std::size_t work_size=nm*nx_size;
+  const std::size_t required_size=4*work_size+(de != 0 ? 2*nx_size : 0);
   static thread_local std::vector<double> work;
   if (work.size() != required_size) work.resize(required_size);
   double *ut=work.data();
@@ -251,13 +248,8 @@ void HMHD1D::hall_(double dt)
       }
 
       // E-field correction by "artificial" electron inertia
-#ifdef _OPENMP
-#pragma omp single
-#endif
       if (de != 0){
-	// Following routine called from single thread, NOT parallelized
-	crcte(&fx[5],&fx[7],nm,cy,ro,dnxs[1]*dnxs[5]);
-	crcte(&fx[6],&fx[7],nm,cz,ro,dnxs[1]*dnxs[6]);
+	crcte_pair(fx,fx+work_size);
       }
       
       /* Update */
@@ -283,6 +275,40 @@ void HMHD1D::hall_(double dt)
   }
 }
 
+void HMHD1D::crcte_pair(double *fx, double *delta)
+{
+  double *delta_fby=delta;
+  double *delta_fbz=delta+nx;
+#ifdef _OPENMP
+#pragma omp sections
+#endif
+  {
+#ifdef _OPENMP
+#pragma omp section
+#endif
+    {
+      crcte(&fx[5],delta_fby,nm,ro,dnxs[1]*dnxs[5]);
+    }
+#ifdef _OPENMP
+#pragma omp section
+#endif
+    {
+      crcte(&fx[6],delta_fbz,nm,ro,dnxs[1]*dnxs[6]);
+    }
+  }
+
+  // Both corrections are ready. Accumulate them in the original order at each face.
+#ifdef _OPENMP
+#pragma omp for
+#endif
+  for (int i=1;i<nx;i++){
+    const double by_face=0.5*(cy[i-1]+cy[i]);
+    const double bz_face=0.5*(cz[i-1]+cz[i]);
+    fx[nm*i+7]+=delta_fby[i]*by_face;
+    fx[nm*i+7]+=delta_fbz[i]*bz_face;
+  }
+}
+
 // [IMPORTANT] Following functions relate electric field Enew and its base value Eorg
 // Their relation is (ro-de^2 \nabla^2) Enew = ro*Eorg
 // ro: number density (normalized by ro0)
@@ -291,11 +317,10 @@ void HMHD1D::hall_(double dt)
 // Enew: electric field WITH the electron inertia effect
 // Reference: Amano, 2015, JCP
 
-void HMHD1D::crcte(double *fbt, double *fen, int nm, const double *bt, const double *ro, int dnx)
+void HMHD1D::crcte(double *fbt, double *delta_fbt, int nm, const double *ro, int dnx)
 // Correct cell-face electric field by electron inertia
 // fbt = Flux for B(y,z) (= -ez or +ey)
-// fen = Flux for energy
-// bt  = +by or +bz at cell center
+// delta_fbt = Corrected flux minus original flux at each face
 // ro  = density at cell center
 {
   int i,ss;
@@ -320,10 +345,8 @@ void HMHD1D::crcte(double *fbt, double *fen, int nm, const double *bt, const dou
   for (i=1;i<nx;i++){
     ss=i;
     // The filter has applied boundary conditions to its copy of the input.
-    const double delta_e=etmp[nx+ss]-fbt[nm*ss];
-    double bb=0.5*(bt[ss-1]+bt[ss]);
-    fbt[nm*ss]=etmp[1*nx+ss];
-    fen[nm*ss]+=delta_e*bb;
+    delta_fbt[ss]=etmp[nx+ss]-fbt[nm*ss];
+    fbt[nm*ss]=etmp[nx+ss];
   }
 }
 
