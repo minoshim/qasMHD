@@ -137,7 +137,7 @@ void HMHD1D::hall_(double dt)
   int i,ss,rk;
   static const double rk_fac[3][2]={{0.0,1.0},{0.5+(R_K-2)*0.25,0.5-(R_K-2)*0.25},{1./3.,2./3.}};
   const double dtdx=dt/dx;
-  const double alpha=std::clamp<double>(HDCOEF,0.0,1.0); // Hyper diffusion coef.
+  constexpr double alpha=std::clamp<double>(HDCOEF,0.0,1.0); // Hyper diffusion coef.
   const auto func_flux=&calc_flux_hall_lf;
   const auto func_lr=interpol[ODR-1];
   const auto func_df=df1[ODR-1];

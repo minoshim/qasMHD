@@ -38,6 +38,7 @@ RMI keeps `rmi2d_class.hpp/.cpp` locally for its inflow boundary. MRX and RTI se
 - The output directory defaults to `./dat/`. To change it, assign `fildir` in `paras()` and create the directory before running.
 - Edit `mymacros.hpp` for mesh size, output intervals, CFL, and solver choices. `RMN` (0–3), `ODR` (1–4), and `R_K` (1–3) are checked by `static_assert` in the shared class header. `CTW` controls multidimensional CT upwinding[^3].
 - For second-order MUSCL reconstruction (`ODR=2`), set `MUSCL_LIMITER` in `mymacros.hpp` (e.g., `4` for Smooth Koren, default `0` for Minmod). See the [limiter settings and comparison plot](../../README.md#muscl-limiter-selection).
+- For Hall-MHD cases (`HMHD2D`), set `#define HDCOEF (0.25)` in the case's `mymacros.hpp` and rebuild to damp grid-scale magnetic fluctuations during the Hall update. As in 1D, `0` (the default) disables hyperdiffusion, and the solver clamps the coefficient to `[0, 1]`. Both directions use the same coefficient.
 
 KHI, MRX, RMI, and RTI use `rand_noise_mt()` with `std::mt19937` when random perturbations are enabled by `RANDOM`. Their seed is currently time-based. For reproducible runs, replace the seed assignment in the case's initial-condition source with a fixed value such as `unsigned seed=10;`, then rebuild. RMI retains its generator between inflow updates; other cases use it only during initialization. Sequences differ from the legacy `rand_noise()` generator even for the same seed.
 

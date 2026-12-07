@@ -22,6 +22,7 @@ void HMHD2D::hall_(double dt)
   const auto lfun_lr=l_interp[ODR-1];
   const auto func_df=df1[ODR-1];
   const double dtdx=dt/dx,dtdy=dt/dy;
+  constexpr double alpha=std::clamp<double>(HDCOEF,0.0,1.0); // Hyper diffusion coef.
   // Nyquist whistler speed without electron inertia, as in HMHD1D.
   const double vphix=M_PI*std::abs(di)/dx,vphiy=M_PI*std::abs(di)/dy;
 
@@ -149,6 +150,17 @@ void HMHD2D::hall_(double dt)
             calc_flux_hall_lf(l[0],l[1],l[2],l[3],l[4],l[5],l[6],
                               r[0],r[1],r[2],r[3],r[4],r[5],r[6],
                               bn[ss],smax,&ft,&fu,&f_en[ss]);
+            if constexpr (alpha > 0.0){
+              // Apply the 1D Hall hyperdiffusion along the face normal, before CUCT.
+              const double *bt=state[4]+ss,*bu=state[5]+ss;
+              const double scale=0.125*alpha*smax;
+              const double dft=scale*(bt[normal]-3.0*(bt[0]-bt[-normal])-bt[-2*normal]);
+              const double dfu=scale*(bu[normal]-3.0*(bu[0]-bu[-normal])-bu[-2*normal]);
+              ft+=dft;
+              fu+=dfu;
+              f_en[ss]+=dft*(0.5*(bt[-normal]+bt[0]));
+              f_en[ss]+=dfu*(0.5*(bu[-normal]+bu[0]));
+            }
             f_bz[ss]=along_x ? fu : ft;
             // CUCT keeps the full upwind part and half the central part from each axis.
             const double central=0.5*(left[ss].ct+right[ss].ct);
