@@ -248,16 +248,19 @@ void HMHD1D::hall_(double dt)
 	fx[nm*ss+6]=flux[6];	/* bz */
 	fx[nm*ss+7]=flux[7];	/* en */
 
-	// Hyper diffusion
-	const double by_face=0.5*(cy[ss-1]+cy[ss]);
-	const double bz_face=0.5*(cz[ss-1]+cz[ss]);
-	double df[2]={0};
-	df[0]=0.125*alpha*smax*(cy[ss+1]-3.0*(cy[ss]-cy[ss-1])-cy[ss-2]);
-	df[1]=0.125*alpha*smax*(cz[ss+1]-3.0*(cz[ss]-cz[ss-1])-cz[ss-2]);
-	fx[nm*ss+5]+=df[0];
-	fx[nm*ss+6]+=df[1];
-	fx[nm*ss+7]+=df[0]*by_face;
-	fx[nm*ss+7]+=df[1]*bz_face;
+	if constexpr (alpha > 0.0){
+	  // Hyper diffusion
+	  const double by_face=0.5*(cy[ss-1]+cy[ss]);
+	  const double bz_face=0.5*(cz[ss-1]+cz[ss]);
+	  const double scale=0.125*alpha*smax;
+	  double df[2]={0};
+	  df[0]=scale*(cy[ss+1]-3.0*(cy[ss]-cy[ss-1])-cy[ss-2]);
+	  df[1]=scale*(cz[ss+1]-3.0*(cz[ss]-cz[ss-1])-cz[ss-2]);
+	  fx[nm*ss+5]+=df[0];
+	  fx[nm*ss+6]+=df[1];
+	  fx[nm*ss+7]+=df[0]*by_face;
+	  fx[nm*ss+7]+=df[1]*bz_face;
+	}
       }
 
       // E-field correction by "artificial" electron inertia
