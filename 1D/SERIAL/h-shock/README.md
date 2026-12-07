@@ -10,6 +10,8 @@ The three panels show the Hall-MHD Brio & Wu density profile at `t=0.100` with i
 
 All three runs use `RMN=2` (LHLLD), `ODR=4`, `R_K=3`, `CFL=0.4`, `DTREC=0.01`, and `D_ION=1e-3`, with GCC 16.2.0 (C++17, `-O2`) and `OMP_NUM_THREADS=2`.
 
+Leave [Hall hyperdiffusion](../README.md#hall-hyperdiffusion) off (`HDCOEF=0`) to reproduce the wave trains shown here.
+
 To reproduce a panel, set `XMESH` and `D_ELE` in `mymacros.hpp` to the values above it, then rebuild and run as described in the [SERIAL guide](../README.md). `N_OUT=10` is sufficient to reach the plotted time. Execute `batch.py` in an interactive Python session, enter `dat`, and select output index `10`. To plot density alone:
 
 ```pycon

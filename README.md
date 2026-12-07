@@ -57,6 +57,8 @@ make -C common
 | [2D/MPI](2D/MPI/README.md) | MPI/OpenMP | `MHD2D`, `DMHD2D`, `GMHD2D` |
 | [3D/MPI](3D/MPI/README.md) | MPI/OpenMP | `MHD3D`, `DMHD3D`, `GMHD3D` |
 
+The 1D Hall-MHD solver supports optional hyperdiffusion to damp short-wavelength magnetic fluctuations during the Hall update. See the [Hall hyperdiffusion settings](1D/SERIAL/README.md#hall-hyperdiffusion).
+
 Each directory above has its own `common/` for shared classes, solvers, and `case.mk` build rules, and a `python/` directory for post-processing. Each problem retains its driver (`main.cpp`), initial conditions, parameters, `mymacros.hpp`, and a small `Makefile`. Case-specific boundary implementations remain with the problem, such as the derived `RMI2D` class and RTI's gravity boundary conditions.
 
 These shared class sources are compiled separately for each problem, using that problem's `mymacros.hpp`; they are not a precompiled class library. Objects and dependency files are stored in each problem's `build/`, the executable is `a.out`, and the default output directory is `dat/`.

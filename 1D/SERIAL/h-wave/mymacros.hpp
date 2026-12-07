@@ -17,5 +17,7 @@
 // Inertia length for Hall MHD
 #define D_ION (1e-2)		// Ion inertia length
 #define D_ELE (0.0)		// "Artificial" electron inertia length relative to grid width
+// Hyper diffusion for Hall MHD
+#define HDCOEF (0.0)		// Hyper diffusion coefficient (def.=0, ~0.25 may be efficient)
 
 #endif

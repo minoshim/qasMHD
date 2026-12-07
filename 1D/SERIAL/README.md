@@ -32,6 +32,12 @@ The Hall-MHD problems select their additional shared sources with `HALL := 1` in
 
 The wave and h-wave problems use `rand_noise_mt()` with a local `std::mt19937` during initialization. Their seed is fixed at `10` in `mhd1d_init_.cpp`; edit that assignment and rebuild to change it. Sequences differ from the legacy `rand_noise()` generator even for the same seed.
 
+### Hall hyperdiffusion
+
+In `h-wave` and `h-shock`, the Hall update can apply fourth-derivative numerical diffusion to damp grid-scale fluctuations in `By` and `Bz`. It also applies the corresponding correction to the total-energy flux. This option works with or without artificial electron inertia (`D_ELE`).
+
+To enable it, set `#define HDCOEF (0.25)` in the problem's `mymacros.hpp` and rerun `make`. The default is `0.0` (off), including when the macro is omitted. The solver clamps the coefficient to the range `[0, 1]`. Larger values damp short-wavelength whistler waves more strongly.
+
 ### How to run the simulation
 
 After building `libqasmhd.a` as described in the [root README](../../README.md#installation), run the following commands from `1D/SERIAL/`:

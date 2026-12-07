@@ -3,6 +3,18 @@
 
 #include "mhd1d_class.hpp"
 
+#ifndef D_ION
+#define D_ION (0.0)
+#endif
+
+#ifndef D_ELE
+#define D_ELE (0.0)
+#endif
+
+#ifndef HDCOEF
+#define HDCOEF (0.0)
+#endif
+
 // Hall MHD1D
 
 class HMHD1D: public MHD1D{

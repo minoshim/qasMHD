@@ -4,7 +4,7 @@ Random white noise is added to the magnetic field and pressure, and their pertur
 
 These figures were regenerated with `XMESH=256`, `RMN=2` (LHLLD), `ODR=4`, `R_K=3`, `CFL=0.4`, `DTREC=0.005`, `N_OUT=4095`, and `D_ION=1e-2`, using GCC 16.2.0 (C++17, `-O2`) and `OMP_NUM_THREADS=2`. Initialization uses `rand_noise_mt()` with `std::mt19937` and seed `10`; the random realization differs from the legacy generator used for the old figures.
 
-To reproduce them, keep `beta=10.0` in `mhd1d_init_.cpp`, set `D_ELE` in `mymacros.hpp` to `0.0` or `1.0`, then rebuild and run as described in the [SERIAL guide](../README.md). In an interactive Python session, execute:
+To reproduce them, keep `beta=10.0` in `mhd1d_init_.cpp` and leave [Hall hyperdiffusion](../README.md#hall-hyperdiffusion) off (`HDCOEF=0`). Set `D_ELE` in `mymacros.hpp` to `0.0` or `1.0`, then rebuild and run as described in the [SERIAL guide](../README.md). In an interactive Python session, execute:
 
 ```pycon
 >>> exec(open("batch_a.py").read())
