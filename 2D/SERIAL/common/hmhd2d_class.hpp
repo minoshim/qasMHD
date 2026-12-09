@@ -23,7 +23,7 @@ class HMHD2D: public MHD2D{
 public:
   void paras();                 // Case-specific parameters, including di and de
   double haldt();               // Hall CFL step, given filled magnetic and density ghosts
-  void exec_(int);              // Run Hall subcycles followed by each ideal MHD step
+  void exec_(int) override;     // Run Hall subcycles followed by each ideal MHD step
   HMHD2D();
   ~HMHD2D() override;
 

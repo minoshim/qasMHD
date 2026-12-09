@@ -23,7 +23,7 @@ public:
   virtual void setdt(int);	// Set time step dt
   void paras();			// Set parameters
   void init_();			// Set initial condition
-  void exec_(int);		// Run simulation
+  virtual void exec_(int);	// Run simulation
   MHD2D();			// Constructor
   virtual ~MHD2D();		// Destructor
   double getdt()		// Get dt

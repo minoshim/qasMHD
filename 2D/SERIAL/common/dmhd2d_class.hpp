@@ -10,7 +10,7 @@ class DMHD2D: public MHD2D{
 public:
   double setdc();		// Set dissipation coefficients and return their maximum
   void init_();			// Set initial condition
-  void exec_(int);		// Run simulation
+  void exec_(int) override;	// Run simulation
   DMHD2D();			// Constructor
   virtual ~DMHD2D();		// Destructor
 
