@@ -48,7 +48,7 @@ void HMHD1D::exec_(int flg)
       }
     }
     
-    HMHD1D::ideal(dt_step);
+    ideal(dt_step);
     setdt(flg*(n % 2 == 0));
     
     if ( (flg)?(tim >= trec):((n % nrec) == 0) ){

@@ -31,10 +31,9 @@ protected:
   double di,de; 		// Ion and "artificial" electron inertia lengths
   double idx;
   double vphix;			// Maximum whistler phase velocity
-  void ideal(double);		// ideal MHD solver
   void hall_(double);		// Hall term solver
   void crcte(double *fbt, double *delta_fbt, int nm, const double *ro, int dnx);
-  void crcte_pair(double *fx, double *delta); // Called by the whole RK team
+  void crcte_pair(double *fx, double *delta) override;
   void enew2eorg(double*, double*, const double*, int); // Enew => Eorg, where (ro-de^2 \nabla^2) Enew = ro*Eorg
   void eorg2enew(double*, double*, const double*, int); // Eorg is original E-field, Enew is the field modified by electron inertia
   int eorg2enew_cg(double*, double*, const double*, int dnx); // Eorg => Enew by CG method

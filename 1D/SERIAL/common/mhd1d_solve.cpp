@@ -95,6 +95,11 @@ void MHD1D::ideal(double dt)
 	fx[nm*ss+6]=flux[6];	/* bz */
 	fx[nm*ss+7]=flux[7];	/* en */
       }
+      // Reuse the left states as scratch after the flux loop's implicit barrier.
+      double *delta=ul;
+      // HMHD1D applies the electric-field correction here when de != 0.
+      crcte_pair(fx,delta);
+
       /* Update */
 #ifdef _OPENMP
 #pragma omp for simd

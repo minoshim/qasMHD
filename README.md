@@ -57,7 +57,7 @@ make -C common
 | [2D/MPI](2D/MPI/README.md) | MPI/OpenMP | `MHD2D`, `DMHD2D`, `GMHD2D` |
 | [3D/MPI](3D/MPI/README.md) | MPI/OpenMP | `MHD3D`, `DMHD3D`, `GMHD3D` |
 
-The 1D and 2D serial Hall-MHD solvers support optional hyperdiffusion to damp short-wavelength magnetic fluctuations during the Hall update. See the [1D settings](1D/SERIAL/README.md#hall-hyperdiffusion) and [2D settings](2D/SERIAL/README.md#configuring-a-problem).
+The 1D and 2D serial Hall-MHD solvers support optional hyperdiffusion to damp short-wavelength magnetic fluctuations during the Hall update. See the [1D settings](1D/SERIAL/README.md#hall-hyperdiffusion) and [2D settings](2D/SERIAL/README.md#hall-hyperdiffusion).
 
 Each directory above has its own `common/` for shared classes, solvers, and `case.mk` build rules, and a `python/` directory for post-processing. Each problem retains its driver (`main.cpp`), initial conditions, parameters, `mymacros.hpp`, and a small `Makefile`. Case-specific boundary implementations remain with the problem, such as the derived `RMI2D` class and RTI's gravity boundary conditions.
 

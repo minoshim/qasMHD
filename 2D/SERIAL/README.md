@@ -12,13 +12,13 @@ Serial codes for the following two-dimensional problems are available:
 
 ### Project structure
 
-- `common/` contains the shared `MHD2D`, dissipative `DMHD2D`, and gravity-aware `GMHD2D` classes and solvers, plus the build rules in `common/case.mk`;
+- `common/` contains the shared `MHD2D`, Hall-MHD `HMHD2D`, dissipative `DMHD2D`, and gravity-aware `GMHD2D` classes and solvers, plus the build rules in `common/case.mk`.
 - each problem directory retains its driver (`main.cpp`), initial conditions, parameters, macros, and a small `Makefile`;
 - `python/` contains visualization scripts linked from each problem directory.
 
 The sources in this directory's `common/` are compiled separately for each problem, using that problem's `mymacros.hpp`. They are not a precompiled class library. The repository-level `common/` supplies the numerical kernels in `libqasmhd.a`.
 
-`common/mhd2d_control.cpp` shares timestep initialization and validation across the ordinary, dissipative, and gravity-aware classes. It aligns the initial timestep to the output interval and checks invalid time parameters, integer step-count overflow, and floating-point failure to advance time. `common/mhd2d_io.hpp` provides output checks and serial error termination. Unlike MPI, SERIAL does not load or save restart checkpoints.
+`common/mhd2d_control.cpp` shares timestep initialization and validation across the 2D serial classes. It aligns the initial timestep to the output interval and checks invalid time parameters, integer step-count overflow, and floating-point failure to advance time. `common/mhd2d_io.hpp` provides output checks and serial error termination. Unlike MPI, SERIAL does not load or save restart checkpoints.
 
 | Problem | Class | Initial-condition source |
 | --- | --- | --- |
@@ -38,9 +38,16 @@ RMI keeps `rmi2d_class.hpp/.cpp` locally for its inflow boundary. MRX and RTI se
 - The output directory defaults to `./dat/`. To change it, assign `fildir` in `paras()` and create the directory before running.
 - Edit `mymacros.hpp` for mesh size, output intervals, CFL, and solver choices. `RMN` (0–3), `ODR` (1–4), and `R_K` (1–3) are checked by `static_assert` in the shared class header. `CTW` controls multidimensional CT upwinding[^3].
 - For second-order MUSCL reconstruction (`ODR=2`), set `MUSCL_LIMITER` in `mymacros.hpp` (e.g., `4` for Smooth Koren, default `0` for Minmod). See the [limiter settings and comparison plot](../../README.md#muscl-limiter-selection).
-- For Hall-MHD cases (`HMHD2D`), set `#define HDCOEF (0.25)` in the case's `mymacros.hpp` and rebuild to damp grid-scale magnetic fluctuations during the Hall update. As in 1D, `0` (the default) disables hyperdiffusion, and the solver clamps the coefficient to `[0, 1]`. Both directions use the same coefficient.
 
 KHI, MRX, RMI, and RTI use `rand_noise_mt()` with `std::mt19937` when random perturbations are enabled by `RANDOM`. Their seed is currently time-based. For reproducible runs, replace the seed assignment in the case's initial-condition source with a fixed value such as `unsigned seed=10;`, then rebuild. RMI retains its generator between inflow updates; other cases use it only during initialization. Sequences differ from the legacy `rand_noise()` generator even for the same seed.
+
+### Hall hyperdiffusion
+
+For a Hall-MHD case, set `HALL := 1` in the case Makefile and assign the ion inertial length with `di=D_ION` in `HMHD2D::paras()`. With nonzero `di`, the solver subcycles the Hall update before each ideal MHD step.
+
+To damp grid-scale magnetic fluctuations, set `#define HDCOEF (0.25)` in the case's `mymacros.hpp` and rerun `make`. Omitting the macro or setting it to zero disables hyperdiffusion. The solver clamps the coefficient to `[0, 1]` and uses it in both directions.
+
+The Hall update adds fourth-derivative numerical diffusion to the tangential magnetic components (`By, Bz` at x-faces and `Bz, Bx` at y-faces), with a corresponding correction to the total-energy flux. The in-plane magnetic field is advanced by constrained transport. When comparing coefficients, check the minimum thermal pressure as well as the magnetic fluctuations. Negative pressure can develop even with hyperdiffusion enabled.
 
 ### How to run the simulation
 
