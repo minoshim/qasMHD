@@ -7,6 +7,8 @@
 double HMHD1D::haldt()
 {
   // Return time step for Hall term to satisfy CFL condition
+  const double idx=1.0/dx;
+  const double vphix=whistler_factor(idx);
   double vtmp=0.0,vmax=1.0;
   for (int i=xoff;i<nx-xoff;i++){
     if (!std::isfinite(ro[i]) || ro[i] <= 0.0){
@@ -14,7 +16,7 @@ double HMHD1D::haldt()
                    i,x[i],ro[i]);
       std::exit(EXIT_FAILURE);
     }
-    hallv(i);
+    hallv(i,idx);
     vtmp=std::fabs(hx[i])+vphix*std::fabs(cx[i]/ro[i]);
     if (!std::isfinite(vtmp)){
       std::fprintf(stderr,"Nonfinite wave speed in haldt(): i=%d, x=%.17g, speed=%.17g\n",

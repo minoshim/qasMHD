@@ -1,6 +1,9 @@
 #ifndef _CLASS_HMHD1D_
 #define _CLASS_HMHD1D_
 
+#include <algorithm>
+#include <cmath>
+
 #include "mhd1d_class.hpp"
 
 #ifndef D_ION
@@ -29,8 +32,6 @@ public:
 protected:
   double *hx,*hy,*hz;		// Hall velocity
   double di,de; 		// Ion and "artificial" electron inertia lengths
-  double idx;
-  double vphix;			// Maximum whistler phase velocity
   void hall_(double);		// Hall term solver
   void crcte(double *fbt, double *delta_fbt, int nm, const double *ro, int dnx);
   void crcte_pair(double *fx, double *delta) override;
@@ -38,7 +39,7 @@ protected:
   void eorg2enew(double*, double*, const double*, int); // Eorg is original E-field, Enew is the field modified by electron inertia
   int eorg2enew_cg(double*, double*, const double*, int dnx); // Eorg => Enew by CG method
 
-  void hallv(int i)
+  void hallv(int i, double idx)
   {
     // Get Hall velocity -(di/n)*rotB
     constexpr auto func_rotc=(ODR <= 2) ? rotc : rotc_4th;
@@ -46,6 +47,15 @@ protected:
     hx[i]=0.0;
     hy[i]=-fac*func_rotc(&cz[i],&cx[i],0.0,idx,0,1);
     hz[i]=-fac*func_rotc(&cx[i],&cy[i],idx,0.0,1,0);
+  }
+
+private:
+  double whistler_factor(double idx) const
+  {
+    // The same wavenumber cap sets the Hall CFL step and the LF dissipation.
+    const double kgrid=M_PI*idx;
+    const double kpeak=(de != 0.0) ? std::min(kgrid,1.0/de) : kgrid;
+    return di*kpeak;
   }
 };
 
