@@ -18,8 +18,8 @@
 #define CTW (1)		 /* Flag for CT 2D upwind weighting (Minoshima+19, ApJS,242,14) */
 
 // Inertia length for Hall MHD
-#define D_ION (1e-1*(5.0/3.0))		// Ion inertia length
-#define D_ELE (0.0)		// Artificial electron inertia length in units of min(dx,dy)
+#define D_ION (5e-2*(5.0/3.0))		// Ion inertia length
+#define D_ELE (1.0)		// Artificial electron inertia length in units of min(dx,dy)
 
 // Hyper diffusion for Hall MHD
 #define HDCOEF (0.0)		// Hyper diffusion coefficient (def.=0, ~0.25 may be efficient)
