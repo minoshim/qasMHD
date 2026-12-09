@@ -23,8 +23,9 @@ void HMHD2D::hall_(double dt)
   const auto func_df=df1[ODR-1];
   const double dtdx=dt/dx,dtdy=dt/dy;
   constexpr double alpha=std::clamp<double>(HDCOEF,0.0,1.0); // Hyper diffusion coef.
-  // Nyquist whistler speed without electron inertia, as in HMHD1D.
-  const double vphix=M_PI*std::abs(di)/dx,vphiy=M_PI*std::abs(di)/dy;
+  // Use the same electron-inertia cap for the LF flux and the Hall timestep.
+  const double vphix=whistler_factor(M_PI*std::abs(di)/dx);
+  const double vphiy=whistler_factor(M_PI*std::abs(di)/dy);
 
   const auto func_bc=fcen[ODR-1];
   const double idx=1.0/dx,idy=1.0/dy;
@@ -52,7 +53,8 @@ void HMHD2D::hall_(double dt)
   const std::size_t cells=nd;
   static thread_local std::vector<double> work;
   static thread_local std::vector<HallTrace> traces;
-  if (work.size() != 11*cells) work.resize(11*cells);
+  const std::size_t required_size=(de == 0.0 ? 11 : 14)*cells;
+  if (work.size() != required_size) work.resize(required_size);
   if (traces.size() != 2*cells) traces.resize(2*cells);
   double *old=work.data();                  // Bx, By, Bz, E before RK stage 1
   double *hz_y=old+4*cells;
@@ -190,6 +192,8 @@ void HMHD2D::hall_(double dt)
           }
         }
       }
+
+      crcte(fx_bz,fy_bz,fx_en,fy_en,ez,1,ez+cells);
 
       // Cell-centered Bz and total energy use face fluxes; both CT fields share Ez.
 #ifdef _OPENMP

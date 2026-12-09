@@ -1,6 +1,9 @@
 #ifndef QASMHD_HMHD2D_CLASS_HPP
 #define QASMHD_HMHD2D_CLASS_HPP
 
+#include <algorithm>
+#include <cmath>
+
 #include "mhd2d_class.hpp"
 
 #ifndef D_ION
@@ -18,7 +21,7 @@
 class HMHD2D: public MHD2D{
 
 public:
-  void paras();                 // Case-specific parameters, including di=D_ION
+  void paras();                 // Case-specific parameters, including di and de
   double haldt();               // Hall CFL step, given filled magnetic and density ghosts
   void exec_(int);              // Run Hall subcycles followed by each ideal MHD step
   HMHD2D();
@@ -26,9 +29,14 @@ public:
 
 protected:
   double *const hx,*const hy,*const hz; // Cell-centered Hall velocity
-  double di=0.0;                // Normalized ion inertial length
+  double di=0.0,de=0.0;         // Ion and artificial electron inertial lengths
+  static constexpr int auto_electric_bc=3; // Outside the MHD boundary flag range
+  int ednxs[3]={auto_electric_bc,auto_electric_bc,auto_electric_bc}; // Ex, Ey, Ez
+  int ednys[3]={auto_electric_bc,auto_electric_bc,auto_electric_bc};
   // Advance one Hall substep. The caller supplies a Hall-stable dt and filled ghosts.
   void hall_(double dt);
+  void crcte(double *fx_bz, double *fy_bz, double *fx_en, double *fy_en,
+             double *ez, int stride, double *delta) override;
 
   void hallv(int ss)
   {
@@ -36,6 +44,14 @@ protected:
   }
 
 private:
+  int electric_bc(int axis, int component) const;
+  void report_electric_bc_error() const;
+  void eorg2enew_cg(double *field, int stride, double *delta,
+                    int stx, int sty, int dnx, int dny);
+  double whistler_factor(double grid_limit) const
+  {
+    return de > 0.0 ? std::min(grid_limit,std::abs(di)/de) : grid_limit;
+  }
   static constexpr auto func_rotc=(ODR <= 2) ? rotc : rotc_4th;
 
   // h = -(di/rho) curl(B) with d/dz = 0. Grid sweeps reuse idx and idy.

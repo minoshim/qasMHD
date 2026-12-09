@@ -49,6 +49,16 @@ To damp grid-scale magnetic fluctuations, set `#define HDCOEF (0.25)` in the cas
 
 The Hall update adds fourth-derivative numerical diffusion to the tangential magnetic components (`By, Bz` at x-faces and `Bz, Bx` at y-faces), with a corresponding correction to the total-energy flux. The in-plane magnetic field is advanced by constrained transport. When comparing coefficients, check the minimum thermal pressure as well as the magnetic fluctuations. Negative pressure can develop even with hyperdiffusion enabled.
 
+### Artificial electron inertia
+
+Set `D_ELE` in the case's `mymacros.hpp` and assign `de=dr*D_ELE` after `setup_grid()` in `HMHD2D::paras()`. Here `dr=min(dx,dy)`. A value of `0` disables the correction and `1` sets the artificial length to one cell width on the finer axis.
+
+As in 1D, the filter solves `(1 − de² ∇²) Enew = Eorg` with unit reference density at every ideal and Hall RK stage. It corrects the two face fields and the CT corner field, and uses their increments in the total-energy flux. The Hall timestep and the numerical flux use the same whistler speed cap.
+
+For `D_ELE > 0`, the solver infers each electric boundary from the density, momentum, and magnetic flags in that direction. A periodic direction needs no extra settings. At a reflecting boundary, the terms in `−v × B` and, when `di != 0`, `(curl B) × B / ρ` must give the same parity for that component. For example, an x boundary with even density, momentum parities `(−,+,+)`, and magnetic parities `(+,−,−)` gives `(Ex,Ey,Ez) = (−,+,+)`.
+
+If the terms disagree or a required MHD flag has no reflection parity (e.g. open), the diagnostic names the entry to set in `HMHD2D::paras()`. Set only the components that need a prescribed condition, e.g. `ednys[2]=-1;` for zero `Ez` on the y boundaries. Both arrays use the order `Ex, Ey, Ez`. An explicit periodic (`0`), homogeneous Neumann (`+1`), or homogeneous Dirichlet (`-1`) flag takes precedence over inference.
+
 ### How to run the simulation
 
 After building `libqasmhd.a` as described in the [root README](../../README.md#installation), run the following commands from `2D/SERIAL/`:

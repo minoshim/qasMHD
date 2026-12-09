@@ -16,7 +16,7 @@ double HMHD2D::haldt()
   }
   const double idx=1.0/dx,idy=1.0/dy;
   // Oblique whistlers can reach |k| = pi*sqrt(1/dx^2 + 1/dy^2).
-  const double vphi=M_PI*std::abs(di)*std::hypot(idx,idy);
+  const double vphi=whistler_factor(M_PI*std::abs(di)*std::hypot(idx,idy));
   double max_rate=std::max(idx,idy); // Unit speed floor, as in HMHD1D.
 
   for (int ss=0;ss<nd;ss++){

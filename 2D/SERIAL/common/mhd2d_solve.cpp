@@ -366,6 +366,9 @@ void MHD2D::ideal(double dt)
 	}
       }
 
+      // Hall MHD uses the completed CUCT field. The reconstruction workspace is free.
+      crcte(fx+6,fy+6,fx+7,fy+7,ez,nm,ul);
+
       /* Update variables at cell center */
 #ifdef _OPENMP
 #pragma omp for nowait

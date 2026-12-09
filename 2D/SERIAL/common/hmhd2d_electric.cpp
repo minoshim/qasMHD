@@ -1,0 +1,233 @@
+#include "hmhd2d_class.hpp"
+#include "mhd2d_io.hpp"
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+int HMHD2D::electric_bc(int axis, int component) const
+{
+  const int flag=(axis == 0 ? ednxs : ednys)[component];
+  if (flag != auto_electric_bc) return flag;
+
+  const int *dn=(axis == 0) ? dnxs : dnys;
+  const int *b=dn+4;
+  const auto product=[](int a, int b){
+    if (a == 0 && b == 0) return 0; // Both factors are periodic.
+    if ((a == 1 || a == -1) && (b == 1 || b == -1)) return a*b;
+    return auto_electric_bc;
+  };
+  const auto agree=[](int a, int b){ return (a == b) ? a : auto_electric_bc; };
+  const auto cross=[&](const int v[]){
+    const int j=(component+1)%3,k=(component+2)%3;
+    return agree(product(v[j],b[k]),product(v[k],b[j]));
+  };
+
+  // rho E = -m x B + di (curl B) x B. An overall minus sign preserves parity.
+  int numerator=cross(dn+1); // Momentum flags, before division by rho
+  if (di != 0.0){
+    const auto derivative=[axis](int parity, int deriv_axis){
+      if (parity == 1 || parity == -1) return (deriv_axis == axis) ? -parity : parity;
+      return (parity == 0) ? 0 : auto_electric_bc;
+    };
+    // Jx = dy Bz, Jy = -dx Bz, Jz = dx By - dy Bx.
+    const int current[]={derivative(b[2],1),derivative(b[2],0),
+                         agree(derivative(b[1],0),derivative(b[0],1))};
+    numerator=agree(numerator,cross(current));
+  }
+  return product(numerator,dn[0]); // rho and 1/rho have the same parity.
+}
+
+void HMHD2D::report_electric_bc_error() const
+{
+#ifdef _OPENMP
+#pragma omp critical(hall_electric_bc_error)
+#endif
+  {
+    // Report all entries together so a case can be configured in one edit.
+    for (int axis=0;axis<2;axis++){
+      for (int c=0;c<3;c++){
+        const int flag=electric_bc(axis,c);
+        if (flag >= -1 && flag <= 1) continue;
+        std::fprintf(stderr,"%s boundary for E%c along %c. Set edn%cs[%d] to 0, +1 or -1 in HMHD2D::paras().\n",
+                     flag == auto_electric_bc ? "Ambiguous" : "Invalid electric",
+                     "xyz"[c],"xy"[axis],"xy"[axis],c);
+      }
+    }
+    std::exit(EXIT_FAILURE);
+  }
+}
+
+void HMHD2D::crcte(double *fx_bz, double *fy_bz, double *fx_en, double *fy_en,
+                   double *ez, int stride, double *delta)
+{
+  if (de == 0.0) return;
+  if (!std::isfinite(de) || de < 0.0) serial2d_io::abort_run("Invalid electron inertial length in crcte().");
+  double *delta_fx=delta,*delta_fy=delta_fx+nd,*delta_ez=delta_fy+nd;
+  const auto correct=[&](int component, double *field, int step, double *increment){
+    const int dnx=electric_bc(0,component),dny=electric_bc(1,component);
+    if (dnx < -1 || dnx > 1 || dny < -1 || dny > 1) report_electric_bc_error();
+    // Ex is on y-faces, Ey on x-faces, and Ez at corners.
+    eorg2enew_cg(field,step,increment,component != 0,component != 1,dnx,dny);
+  };
+  // Each section owns its CG work. Only the three flux increments are shared.
+#ifdef _OPENMP
+#pragma omp sections
+#endif
+  {
+#ifdef _OPENMP
+#pragma omp section
+#endif
+    { correct(1,fx_bz,stride,delta_fx); } // +Ey
+#ifdef _OPENMP
+#pragma omp section
+#endif
+    { correct(0,fy_bz,stride,delta_fy); } // -Ex
+#ifdef _OPENMP
+#pragma omp section
+#endif
+    { correct(2,ez,1,delta_ez); }
+  }
+
+  // Add (delta E x B) at each face. Interpolate the same corner increment used by CT.
+  const auto func_bc=fcen[ODR-1];
+#ifdef _OPENMP
+#pragma omp for nowait
+#endif
+  for (int j=yoff;j<ny-yoff;j++){
+    for (int i=xoff-1;i<=nx-xoff+1;i++){
+      const int ss=nx*j+i;
+      fx_en[stride*ss]+=0.5*(bz[ss-1]+bz[ss])*delta_fx[ss]
+                       -0.5*(cy[ss-1]+cy[ss])*bcell(delta_ez+ss,nx,func_bc);
+    }
+  }
+#ifdef _OPENMP
+#pragma omp for
+#endif
+  for (int j=yoff-1;j<=ny-yoff+1;j++){
+    for (int i=xoff;i<nx-xoff;i++){
+      const int ss=nx*j+i;
+      fy_en[stride*ss]+=0.5*(bz[ss-nx]+bz[ss])*delta_fy[ss]
+                       +0.5*(cx[ss-nx]+cx[ss])*bcell(delta_ez+ss,1,func_bc);
+    }
+  }
+}
+
+void HMHD2D::eorg2enew_cg(double *field, int stride, double *delta,
+                          int stx, int sty, int dnx, int dny)
+{
+  // (1 - de^2 Laplacian) Enew = Eorg, with the same unit reference density as HMHD1D.
+  const int right=nx-xoff,top=ny-yoff;
+  const auto bound_electric=[&](double *f){
+    if (stx && dnx == -1)
+      for (int j=yoff;j<top+sty;j++) f[nx*j+xoff]=f[nx*j+right]=0.0;
+    if (sty && dny == -1)
+      for (int i=xoff;i<right+stx;i++) f[nx*yoff+i]=f[nx*top+i]=0.0;
+    bc2d(f,nx,ny,xoff,yoff,stx,dnx,sty,dny);
+  };
+
+  // Keep one copy of each periodic endpoint and omit prescribed Dirichlet values.
+  // Each staggered Neumann endpoint carries half weight (one quarter at a corner).
+  const int ib=xoff+(stx && dnx == -1),ie=right+(stx && dnx == 1);
+  const int jb=yoff+(sty && dny == -1),je=top+(sty && dny == 1);
+  const auto weight=[&](int i,int j){
+    const double wx=(stx && dnx == 1 && (i == xoff || i == right)) ? 0.5 : 1.0;
+    const double wy=(sty && dny == 1 && (j == yoff || j == top)) ? 0.5 : 1.0;
+    return wx*wy;
+  };
+  constexpr auto d2f=(ODR <= 2) ? cal_d2f_2nd : cal_d2f_4th;
+  const double ax=(de/dx)*(de/dx),ay=(de/dy)*(de/dy);
+  const auto apply=[&](const double *f){
+    const double column[5]={f[-2*nx],f[-nx],f[0],f[nx],f[2*nx]};
+    return f[0]-ax*d2f(f)-ay*d2f(column+2);
+  };
+  const std::size_t size=nd;
+  static thread_local std::vector<double> work;
+  if (work.size() != 4*size) work.resize(4*size);
+  double *enew=work.data(),*rk=enew+size,*pk=rk+size,*ap=pk+size;
+  for (int j=jb;j<je;j++){
+    for (int i=ib;i<ie;i++){
+      const int ss=nx*j+i;
+      enew[ss]=field[stride*ss];
+    }
+  }
+  bound_electric(enew);
+  double rr=0.0,rnorm0=0.0;
+  for (int j=jb;j<je;j++){
+    for (int i=ib;i<ie;i++){
+      const int ss=nx*j+i;
+      pk[ss]=rk[ss]=enew[ss]-apply(enew+ss);
+      rr+=weight(i,j)*rk[ss]*rk[ss];
+      rnorm0+=weight(i,j)*std::abs(rk[ss]);
+    }
+  }
+  if (!std::isfinite(rr) || !std::isfinite(rnorm0)){
+    for (int j=jb;j<je;j++){
+      for (int i=ib;i<ie;i++){
+        if (!std::isfinite(enew[nx*j+i])){
+          const char *component=stx ? (sty ? "Ez" : "Ey") : "Ex";
+          std::fprintf(stderr,"Nonfinite %s before Hall electric-field CG at step %d, i=%d, j=%d.\n",
+                       component,n,i-xoff,j-yoff);
+          std::exit(EXIT_FAILURE);
+        }
+      }
+    }
+    serial2d_io::abort_run("Nonfinite initial residual in Hall electric-field CG.");
+  }
+
+  const double tolerance=1e-8*rnorm0;
+  double rnorm=rnorm0;
+  for (int it=0;rnorm>tolerance;it++){
+    if (it >= nd) serial2d_io::abort_run("Hall electric-field CG reached its iteration limit.");
+    bound_electric(pk);
+    double pap=0.0;
+    for (int j=jb;j<je;j++){
+      for (int i=ib;i<ie;i++){
+        const int ss=nx*j+i;
+        ap[ss]=apply(pk+ss);
+        pap+=weight(i,j)*pk[ss]*ap[ss];
+      }
+    }
+    if (!(pap > 0.0) || !std::isfinite(pap))
+      serial2d_io::abort_run("Nonpositive or nonfinite p.Ap in Hall electric-field CG.");
+    const double alpha=rr/pap;
+    if (!(alpha > 0.0) || !std::isfinite(alpha))
+      serial2d_io::abort_run("Invalid search step in Hall electric-field CG.");
+    double rr_next=0.0;
+    rnorm=0.0;
+    for (int j=jb;j<je;j++){
+      for (int i=ib;i<ie;i++){
+        const int ss=nx*j+i;
+        enew[ss]+=alpha*pk[ss];
+        rk[ss]-=alpha*ap[ss];
+        rr_next+=weight(i,j)*rk[ss]*rk[ss];
+        rnorm+=weight(i,j)*std::abs(rk[ss]);
+      }
+    }
+    if (!std::isfinite(rnorm) || !std::isfinite(rr_next))
+      serial2d_io::abort_run("Nonfinite residual in Hall electric-field CG.");
+    if (rnorm <= tolerance) break;
+    const double beta=rr_next/rr;
+    if (!(beta > 0.0) || !std::isfinite(beta))
+      serial2d_io::abort_run("Invalid direction update in Hall electric-field CG.");
+    for (int j=jb;j<je;j++){
+      for (int i=ib;i<ie;i++){
+        const int ss=nx*j+i;
+        pk[ss]=rk[ss]+beta*pk[ss];
+      }
+    }
+    rr=rr_next;
+  }
+
+  bound_electric(enew);
+  // Include the extra faces read by the fourth-order flux divergence and interpolation.
+  for (int j=yoff-sty;j<top+2*sty;j++){
+    for (int i=xoff-stx;i<right+2*stx;i++){
+      const int ss=nx*j+i;
+      delta[ss]=enew[ss]-field[stride*ss];
+      if (!std::isfinite(delta[ss])) serial2d_io::abort_run("Nonfinite Hall electric-field correction.");
+      field[stride*ss]=enew[ss];
+    }
+  }
+}

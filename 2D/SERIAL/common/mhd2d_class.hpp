@@ -56,6 +56,10 @@ protected:
   virtual void bound(double *val[], int nm,
 	     const int stxs[], const int dnxs[], const int stys[], const int dnys[]); // Set boundary condition
   virtual void ideal(double);	// ideal MHD solver
+  // The whole RK team calls this hook. Hall MHD uses 3*nd shared scratch entries
+  // to correct the face induction/energy fluxes and the corner electric field.
+  virtual void crcte(double *fx_bz, double *fy_bz, double *fx_en, double *fy_en,
+                     double *ez, int stride, double *delta) {}
   virtual void dout_(int);	// Output data
   void initialize_dt();      // Initialize output intervals for a new calculation
   void check_time_parameters() const;
