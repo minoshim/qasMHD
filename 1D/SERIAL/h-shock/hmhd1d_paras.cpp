@@ -18,6 +18,6 @@ void HMHD1D::paras()
   dnxs[7]=+1;			// en
 
   // Hall parameters
-  di=D_ION;
+  di=1e-3; // Ion inertial length
   de=dx*D_ELE;
 }

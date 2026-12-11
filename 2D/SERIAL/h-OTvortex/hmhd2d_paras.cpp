@@ -29,6 +29,6 @@ void HMHD2D::paras()
   dnys[7]=+0;			// en
 
   // Hall parameters
-  di=D_ION;
+  di=1e-2*(5.0/3.0); // Ion inertial length
   de=dr*D_ELE;
 }

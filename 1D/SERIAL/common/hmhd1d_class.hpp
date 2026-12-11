@@ -6,10 +6,6 @@
 
 #include "mhd1d_class.hpp"
 
-#ifndef D_ION
-#define D_ION (0.0)
-#endif
-
 #ifndef D_ELE
 #define D_ELE (0.0)
 #endif
@@ -35,7 +31,7 @@ public:
 
 protected:
   double *hx,*hy,*hz;		// Hall velocity
-  double di,de; 		// Ion and "artificial" electron inertia lengths
+  double di=0.0,de=0.0;		// Ion and artificial electron inertial lengths
   void hall_(double);		// Hall term solver
   void crcte(double *fbt, double *delta_fbt, int nm, const double *ro, int dnx);
   void crcte_pair(double *fx, double *delta) override;

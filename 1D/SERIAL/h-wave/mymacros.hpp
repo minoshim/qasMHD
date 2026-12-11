@@ -14,8 +14,6 @@
 // MUSCL limiter for ODR=2. Other values fall back to Minmod.
 #define MUSCL_LIMITER (0) /* 0=Minmod, 1=MC, 2=van Leer, 3=Koren, 4=Smooth Koren */
 
-// Inertia length for Hall MHD
-#define D_ION (1e-2)		// Ion inertia length
 #define D_ELE (0.0)		// "Artificial" electron inertia length relative to grid width
 
 // Hyper diffusion for Hall MHD

@@ -26,6 +26,7 @@ The Hall-MHD problems select their additional shared sources with `HALL := 1` in
 
 - Edit the initial-condition source listed above for the physical setup.
 - Edit `mhd1d_paras.cpp` (`hmhd1d_paras.cpp` for Hall-MHD) for the domain and boundary conditions. `setup_grid(xmin, xmax)` takes physical domain bounds excluding ghost cells and sets the cell-centered coordinates, mesh spacing, and initial timestep.
+- For Hall-MHD, set the ion inertial length `di` in `HMHD1D::paras()` and rebuild. The default `di=0.0` skips Hall subcycling.
 - The output directory defaults to `./dat/`. To change it, assign `fildir` in `paras()` and create the directory before running.
 - Edit `mymacros.hpp` for mesh size, output intervals, CFL, and solver choices. `RMN` (0–3), `ODR` (1–4), and `R_K` (1–3) are checked by `static_assert` in the shared class header.
 - For second-order MUSCL reconstruction (`ODR=2`), set `MUSCL_LIMITER` in `mymacros.hpp` (e.g., `4` for Smooth Koren, default `0` for Minmod). See the [limiter settings and comparison plot](../../README.md#muscl-limiter-selection).

@@ -2,7 +2,7 @@
 This problem demonstrates the propagation of Hall-MHD waves in homogeneous plasma to confirm that the code successfully satisfies the linear dispersion.<br>
 Random white noise is added to the magnetic field and pressure, and their perturbations propagate as the whistler and ion cyclotron,  and magnetosonic waves.
 
-These figures were regenerated with `XMESH=256`, `RMN=2` (LHLLD), `ODR=4`, `R_K=3`, `CFL=0.4`, `DTREC=0.005`, `N_OUT=4095`, and `D_ION=1e-2`, using GCC 16.2.0 (C++17, `-O2`) and `OMP_NUM_THREADS=2`. Initialization uses `rand_noise_mt()` with `std::mt19937` and seed `10`; the random realization differs from the legacy generator used for the old figures.
+These figures were regenerated with `XMESH=256`, `RMN=2` (LHLLD), `ODR=4`, `R_K=3`, `CFL=0.4`, `DTREC=0.005`, and `N_OUT=4095`, using GCC 16.2.0 (C++17, `-O2`) and `OMP_NUM_THREADS=2`. Set the ion inertial length to `di=1e-2` in `hmhd1d_paras.cpp`. Initialization uses `rand_noise_mt()` with `std::mt19937` and seed `10`; the random realization differs from the legacy generator used for the old figures.
 
 To reproduce them, keep `beta=10.0` in `mhd1d_init_.cpp` and leave [Hall hyperdiffusion](../README.md#hall-hyperdiffusion) off (`HDCOEF=0`). Set `D_ELE` in `mymacros.hpp` to `0.0` or `1.0`, then rebuild and run as described in the [SERIAL guide](../README.md). In an interactive Python session, execute:
 

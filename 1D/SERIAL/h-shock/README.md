@@ -8,7 +8,7 @@ The three panels show the Hall-MHD Brio & Wu density profile at `t=0.100` with i
 |:---:|:---:|:---:|
 | ![Density at 400 cells without artificial electron inertia](../../imgs/h-shock/bw_den_n0400.png) | ![Density at 1600 cells without artificial electron inertia](../../imgs/h-shock/bw_den_n1600.png) | ![Density at 1600 cells with artificial electron inertia](../../imgs/h-shock/bw_den_n1600_de1.png) |
 
-All three runs use `RMN=2` (LHLLD), `ODR=4`, `R_K=3`, `CFL=0.4`, `DTREC=0.01`, and `D_ION=1e-3`, with GCC 16.2.0 (C++17, `-O2`) and `OMP_NUM_THREADS=2`.
+All three runs use `RMN=2` (LHLLD), `ODR=4`, `R_K=3`, `CFL=0.4`, and `DTREC=0.01`, with GCC 16.2.0 (C++17, `-O2`) and `OMP_NUM_THREADS=2`. Set the ion inertial length to `di=1e-3` in `hmhd1d_paras.cpp`.
 
 Leave [Hall hyperdiffusion](../README.md#hall-hyperdiffusion) off (`HDCOEF=0`) to reproduce the wave trains shown here.
 
