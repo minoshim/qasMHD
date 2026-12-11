@@ -18,6 +18,10 @@
 #define HDCOEF (0.0)
 #endif
 
+#ifndef HALLP
+#define HALLP (0)
+#endif
+
 class HMHD2D: public MHD2D{
 
 public:

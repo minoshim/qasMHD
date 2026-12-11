@@ -18,6 +18,10 @@
 #define HDCOEF (0.0)
 #endif
 
+#ifndef HALLP
+#define HALLP (0)
+#endif
+
 // Hall MHD1D
 
 class HMHD1D: public MHD1D{

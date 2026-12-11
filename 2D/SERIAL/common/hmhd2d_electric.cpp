@@ -90,6 +90,8 @@ void HMHD2D::crcte(double *fx_bz, double *fy_bz, double *fx_en, double *fy_en,
     { correct(2,ez,1,delta_ez); }
   }
 
+  if (fx_en == nullptr && fy_en == nullptr) return;
+  
   // Add (delta E x B) at each face. Interpolate the same corner increment used by CT.
   const auto func_bc=fcen[ODR-1];
 #ifdef _OPENMP

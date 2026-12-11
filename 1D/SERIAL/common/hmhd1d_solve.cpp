@@ -29,11 +29,12 @@ void HMHD1D::hall_(double dt)
   const int hall_dnxs[]={dnxs[1],hall_bc(dnxs[6],dnxs[2]),hall_bc(dnxs[5],dnxs[3])};
   const std::size_t nx_size=static_cast<std::size_t>(nx);
   const std::size_t work_size=nm*nx_size;
-  const std::size_t required_size=4*work_size+(de != 0 ? 2*nx_size : 0);
+  const std::size_t old_size=(HALLP ? 2 : 3)*nx_size; // By, Bz and optionally energy
+  const std::size_t required_size=old_size+3*work_size;
   static thread_local std::vector<double> work;
   if (work.size() != required_size) work.resize(required_size);
   double *ut=work.data();
-  double *ul=ut+work_size;
+  double *ul=ut+old_size;
   double *ur=ul+work_size;
   double *fx=ur+work_size;
 
@@ -42,10 +43,9 @@ void HMHD1D::hall_(double dt)
   cy=by;
   cz=bz;
   
-  /* Copy current data */
-  for (i=0;i<nm;i++){
-    cpy_array(&ut[i*nx],val[i],nx);
-  }
+  cpy_array(ut,by,nx);
+  cpy_array(ut+nx,bz,nx);
+  if constexpr (!HALLP) cpy_array(ut+2*nx,en,nx);
 
   /* Runge-kutta stage */
   for (rk=0;rk<R_K;rk++){
@@ -59,6 +59,7 @@ void HMHD1D::hall_(double dt)
 #endif
       for (i=xoff;i<nx-xoff;i++){
 	ss=i;
+	if (rk == 0) prmtv(ss); // Save the gas pressure and velocity at substep entry.
 	hallv(ss,idx);
       }
 #ifdef _OPENMP
@@ -75,14 +76,15 @@ void HMHD1D::hall_(double dt)
       for (i=2;i<nx-2;i++){
 	ss=i;
 	int sl=i+1,sr=i;
-	double vl[7],vr[7];
-	mhd_lr_single(&ro[ss],1,func_lr,&vl[0],&vr[0]);
+	double vl[7]={ro[ss],hx[ss],hy[ss],hz[ss],cy[ss],cz[ss],en[ss]};
+	double vr[7]={ro[ss],hx[ss],hy[ss],hz[ss],cy[ss],cz[ss],en[ss]};
+	// mhd_lr_single(&ro[ss],1,func_lr,&vl[0],&vr[0]);
 	mhd_lr_single(&hx[ss],1,func_lr,&vl[1],&vr[1]);
 	mhd_lr_single(&hy[ss],1,func_lr,&vl[2],&vr[2]);
 	mhd_lr_single(&hz[ss],1,func_lr,&vl[3],&vr[3]);
 	mhd_lr_single(&cy[ss],1,func_lr,&vl[4],&vr[4]);
 	mhd_lr_single(&cz[ss],1,func_lr,&vl[5],&vr[5]);
-	mhd_lr_single(&en[ss],1,func_lr,&vl[6],&vr[6]);
+	// mhd_lr_single(&en[ss],1,func_lr,&vl[6],&vr[6]);
 	/* Left-face @ i+1/2 */
 	ul[nm*sl+0]=vl[0];	/* ro */
 	ul[nm*sl+1]=vl[1];	/* hx */
@@ -118,32 +120,33 @@ void HMHD1D::hall_(double dt)
 		  ur[nm*ss+0],ur[nm*ss+1],ur[nm*ss+2],ur[nm*ss+3],ur[nm*ss+5],ur[nm*ss+6],ur[nm*ss+7],
 		  bn,smax,
 		  &flux[5],&flux[6],&flux[7]);
-	fx[nm*ss+0]=flux[0];	/* ro */
-	fx[nm*ss+1]=flux[1];	/* mx */
-	fx[nm*ss+2]=flux[2];	/* my */
-	fx[nm*ss+3]=flux[3];	/* mz */
-	fx[nm*ss+4]=0;		// bx
+	// fx[nm*ss+0]=flux[0];	/* ro */
+	// fx[nm*ss+1]=flux[1];	/* mx */
+	// fx[nm*ss+2]=flux[2];	/* my */
+	// fx[nm*ss+3]=flux[3];	/* mz */
+	// fx[nm*ss+4]=0;		// bx
 	fx[nm*ss+5]=flux[5];	/* by */
 	fx[nm*ss+6]=flux[6];	/* bz */
 	fx[nm*ss+7]=flux[7];	/* en */
 
 	if constexpr (alpha > 0.0){
 	  // Hyper diffusion
-	  const double by_face=0.5*(cy[ss-1]+cy[ss]);
-	  const double bz_face=0.5*(cz[ss-1]+cz[ss]);
 	  const double scale=0.125*alpha*smax;
 	  double df[2]={0};
 	  df[0]=scale*(cy[ss+1]-3.0*(cy[ss]-cy[ss-1])-cy[ss-2]);
 	  df[1]=scale*(cz[ss+1]-3.0*(cz[ss]-cz[ss-1])-cz[ss-2]);
 	  fx[nm*ss+5]+=df[0];
 	  fx[nm*ss+6]+=df[1];
-	  fx[nm*ss+7]+=df[0]*by_face;
-	  fx[nm*ss+7]+=df[1]*bz_face;
+	  if constexpr (!HALLP){
+	    fx[nm*ss+7]+=df[0]*(0.5*(cy[ss-1]+cy[ss]));
+	    fx[nm*ss+7]+=df[1]*(0.5*(cz[ss-1]+cz[ss]));
+	  }
 	}
       }
 
       // E-field correction by "artificial" electron inertia
-      crcte_pair(fx,fx+work_size);
+      // Reuse the left states as scratch only when correcting the energy flux.
+      crcte_pair(fx,HALLP ? nullptr : ul);
       
       /* Update */
 #ifdef _OPENMP
@@ -151,15 +154,16 @@ void HMHD1D::hall_(double dt)
 #endif
       for (i=xoff;i<nx-xoff;i++){
 	ss=i;
-	double *val1[]={val[0]+ss,val[1]+ss,val[2]+ss,val[3]+ss,val[4]+ss,val[5]+ss,val[6]+ss,val[7]+ss};
-	double val0[]={ut[0*nx+ss],ut[1*nx+ss],ut[2*nx+ss],ut[3*nx+ss],ut[4*nx+ss],ut[5*nx+ss],ut[6*nx+ss],ut[7*nx+ss]};
-	// mhd_updt1d(val1[0],val0[0],&fx[nm*ss+0],dtdx,rk_fac[rk],nm,func_df); // ro
-	// mhd_updt1d(val1[1],val0[1],&fx[nm*ss+1],dtdx,rk_fac[rk],nm,func_df); // mx
-	// mhd_updt1d(val1[2],val0[2],&fx[nm*ss+2],dtdx,rk_fac[rk],nm,func_df); // my
-	// mhd_updt1d(val1[3],val0[3],&fx[nm*ss+3],dtdx,rk_fac[rk],nm,func_df); // mz
-	mhd_updt1d(val1[5],val0[5],&fx[nm*ss+5],dtdx,rk_fac[rk],nm,func_df); // by
-	mhd_updt1d(val1[6],val0[6],&fx[nm*ss+6],dtdx,rk_fac[rk],nm,func_df); // bz
-	mhd_updt1d(val1[7],val0[7],&fx[nm*ss+7],dtdx,rk_fac[rk],nm,func_df); // en
+	mhd_updt1d(by+ss,ut[ss],&fx[nm*ss+5],dtdx,rk_fac[rk],nm,func_df);
+	mhd_updt1d(bz+ss,ut[nx+ss],&fx[nm*ss+6],dtdx,rk_fac[rk],nm,func_df);
+	if constexpr (!HALLP){
+	  mhd_updt1d(en+ss,ut[2*nx+ss],&fx[nm*ss+7],dtdx,rk_fac[rk],nm,func_df);
+	}
+	// Restore the substep's initial pressure after the final magnetic update, before filling ghosts.
+	if (rk == R_K-1 &&
+	    (HALLP || mhd_ieos(ro[ss],vx[ss],vy[ss],vz[ss],cx[ss],cy[ss],cz[ss],en[ss],gam) <= 0.0)){
+	  en[ss]=mhd_energy(ro[ss],vx[ss],vy[ss],vz[ss],cx[ss],cy[ss],cz[ss],pr[ss],gam);
+	}
       }
       
     } // OpenMP
@@ -173,7 +177,7 @@ void HMHD1D::crcte_pair(double *fx, double *delta)
   if (de == 0.0) return;
 
   double *delta_fby=delta;
-  double *delta_fbz=delta+nx;
+  double *delta_fbz=delta ? delta+nx : nullptr;
 #ifdef _OPENMP
 #pragma omp sections
 #endif
@@ -192,6 +196,7 @@ void HMHD1D::crcte_pair(double *fx, double *delta)
     }
   }
 
+  if (!delta) return; // Only the two magnetic fluxes are needed in pressure-preserving Hall steps.
   // Both corrections are ready. Accumulate them in the original order at each face.
 #ifdef _OPENMP
 #pragma omp for
@@ -240,7 +245,7 @@ void HMHD1D::crcte(double *fbt, double *delta_fbt, int nm, const double *ro, int
   for (i=1;i<nx;i++){
     ss=i;
     // The filter has applied boundary conditions to its copy of the input.
-    delta_fbt[ss]=etmp[nx+ss]-fbt[nm*ss];
+    if (delta_fbt) delta_fbt[ss]=etmp[nx+ss]-fbt[nm*ss];
     fbt[nm*ss]=etmp[nx+ss];
   }
 }

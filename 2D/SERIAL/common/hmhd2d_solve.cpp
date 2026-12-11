@@ -61,6 +61,7 @@ void HMHD2D::hall_(double dt)
   double *fx_bz=hz_y+cells,*fx_en=fx_bz+cells,*fy_bz=fx_en+cells,*fy_en=fy_bz+cells;
   double *ct_flux=fy_en+cells,*ez=ct_flux+cells;
   HallTrace *left=traces.data(),*right=left+cells;
+  double *bc[]={cx,cy};
 
   // Density is frozen during a Hall substep, including the cells used in LF speeds.
   for (int ss=0;ss<nd;ss++){
@@ -68,7 +69,7 @@ void HMHD2D::hall_(double dt)
       serial2d_io::abort_run("Hall flux requires finite positive density, including ghost cells.");
     }
   }
-  for (int m=0;m<4;m++) cpy_array(old+m*cells,val[4+m],nd);
+  for (int m=0;m<(HALLP ? 3 : 4);m++) cpy_array(old+m*cells,val[4+m],nd);
 
   for (int rk=0;rk<R_K;rk++){
 #ifdef _OPENMP
@@ -81,9 +82,16 @@ void HMHD2D::hall_(double dt)
         cy[ss]=(j >= 1 && j < ny-2) ? bcell(by+ss,nx,func_bc) : 0.0;
       }
     }
-    double *bc[]={cx,cy};
     bound(bc,2,centered,dnxs+4,centered,dnys+4);
 
+    // Store initial primitive variables, added by TM
+    if (rk == 0){
+#ifdef _OPENMP
+#pragma omp parallel for
+#endif
+      for (int ss=0;ss<nd;ss++) prmtv(ss);
+    }
+    
 #ifdef _OPENMP
 #pragma omp parallel for
 #endif
@@ -131,7 +139,8 @@ void HMHD2D::hall_(double dt)
         for (int j=first_j;j<last_j;j++){
           for (int i=first_i;i<last_i;i++){
             const int ss=nx*j+i;
-            for (int m=0;m<7;m++){
+            // for (int m=0;m<7;m++){
+            for (int m=1;m<6;m++){ // Reconstruction of ro and en is not required
               mhd_lr_single(state[m]+ss,normal,func_lr,&left[ss+normal].v[m],&right[ss].v[m]);
             }
             mhd_lr_fb(hn+ss,ht_plane+ss,bn+ss,bt_plane+ss,normal,lfun_lr,
@@ -160,8 +169,10 @@ void HMHD2D::hall_(double dt)
               const double dfu=scale*(bu[normal]-3.0*(bu[0]-bu[-normal])-bu[-2*normal]);
               ft+=dft;
               fu+=dfu;
+#if (!HALLP)
               f_en[ss]+=dft*(0.5*(bt[-normal]+bt[0]));
               f_en[ss]+=dfu*(0.5*(bu[-normal]+bu[0]));
+#endif
             }
             f_bz[ss]=along_x ? fu : ft;
             // CUCT keeps the full upwind part and half the central part from each axis.
@@ -193,8 +204,9 @@ void HMHD2D::hall_(double dt)
         }
       }
 
-      crcte(fx_bz,fy_bz,fx_en,fy_en,ez,1,ez+cells);
-
+      // crcte(fx_bz,fy_bz,fx_en,fy_en,ez,1,ez+cells);
+      crcte(fx_bz,fy_bz,HALLP ? nullptr : fx_en,HALLP ? nullptr : fy_en,ez,1,ez+cells);
+      
       // Cell-centered Bz and total energy use face fluxes; both CT fields share Ez.
 #ifdef _OPENMP
 #pragma omp for nowait
@@ -203,7 +215,9 @@ void HMHD2D::hall_(double dt)
         for (int i=xoff;i<nx-xoff;i++){
           const int ss=nx*j+i;
           mhd_updt2d(bz+ss,old[2*cells+ss],fx_bz+ss,fy_bz+ss,dtdx,dtdy,rk_fac[rk],1,nx,func_df);
+#if (!HALLP)
           mhd_updt2d(en+ss,old[3*cells+ss],fx_en+ss,fy_en+ss,dtdx,dtdy,rk_fac[rk],1,nx,func_df);
+#endif
         }
       }
 #ifdef _OPENMP
@@ -227,4 +241,32 @@ void HMHD2D::hall_(double dt)
     }
     bound(val,nm,stxs,dnxs,stys,dnys);
   }
+
+  // Re-calculate total energy to preserve positive pressure during Hall update, added by TM
+#ifdef _OPENMP
+#pragma omp parallel for
+#endif
+  for (int j=0;j<ny;j++){
+    for (int i=0;i<nx;i++){
+      const int ss=nx*j+i;
+      cx[ss]=(i >= 1 && i < nx-2) ? bcell(bx+ss,1,func_bc) : 0.0;
+      cy[ss]=(j >= 1 && j < ny-2) ? bcell(by+ss,nx,func_bc) : 0.0;
+    }
+  }
+  bound(bc,2,centered,dnxs+4,centered,dnys+4);
+#ifdef _OPENMP
+#pragma omp parallel for
+#endif
+  for (int ss=0;ss<nd;ss++){
+#if (HALLP)
+    // Re-calculation on ALL cells
+    en[ss]=mhd_energy(ro[ss],vx[ss],vy[ss],vz[ss],cx[ss],cy[ss],cz[ss],pr[ss],gam);
+#else
+    // Re-calculation only on negative pressure cells
+    if (mhd_ieos(ro[ss],vx[ss],vy[ss],vz[ss],cx[ss],cy[ss],cz[ss],en[ss],gam) <= 0.0){
+      en[ss]=mhd_energy(ro[ss],vx[ss],vy[ss],vz[ss],cx[ss],cy[ss],cz[ss],pr[ss],gam);
+    }
+#endif
+  }
+  
 }
