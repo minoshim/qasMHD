@@ -4,23 +4,23 @@ This case evolves the Orszag-Tang vortex with the `HMHD2D` solver on a periodic 
 
 ### Temperature and out-of-plane magnetic field at t = 0.5
 
-![Temperature (top) and out-of-plane magnetic field Bz (bottom) at t = 0.5 for ion inertial lengths 1/60 (left) and 1/12 (right).](../../imgs/h-OTvortex/temperature_bz_t0p5.png)
+![Temperature (top) and out-of-plane magnetic field Bz (bottom) at t = 0.5 with HALLP=1, for ion inertial lengths 1/60 (left) and 1/12 (right).](../../imgs/h-OTvortex/temperature_bz_t0p5.png)
 
 The columns compare `D_ION=1e-2*(5./3.)` (left) and `D_ION=5e-2*(5./3.)` (right). The top row shows the temperature `pr/ro`, with all values above 1.2 shown in the same dark red. The bottom row shows the signed, cell-centered `bz`, which starts at zero and develops through the Hall term. Each row uses one color scale for both runs.
 
-At the larger ion inertial length, the hot band near the center is more pronounced. The peak temperature increases from 1.49 to 1.95, and the root-mean-square `bz` over the domain increases from 0.166 to 0.399.
+At the larger ion inertial length, the out-of-plane field extends over more of the domain. Its root-mean-square strength increases from 0.167 to 0.399, while the peak temperature decreases from 1.28 to 1.16. These values use the full data before color clipping.
 
-Both runs used a 200 × 200 grid, LHLLD (`RMN=2`), second-order MUSCL with Minmod (`ODR=2`, `MUSCL_LIMITER=0`), `R_K=3`, `CTW=1`, and `CFL=0.4`. The artificial electron inertial length was one grid spacing (`D_ELE=1.0`, giving `de=0.005`), and Hall hyperdiffusion was disabled (`HDCOEF=0.0`).
+Both runs used a 200 × 200 grid, LHLLD (`RMN=2`), second-order MUSCL with Minmod (`ODR=2`, `MUSCL_LIMITER=0`), `R_K=3`, `CTW=1`, and `CFL=0.4`. Gas pressure was held fixed during each Hall substep (`HALLP=1`). The artificial electron inertial length was one grid spacing (`D_ELE=1.0`, giving `de=0.005`), and Hall hyperdiffusion was disabled (`HDCOEF=0.0`).
 
-The example runs use `DTREC=0.1` and `N_OUT=6`. For this figure the step crossing `t=0.5` was shortened to land exactly on that time. To reproduce the same snapshot with the standard driver, set `N_OUT=5` so that `t=0.5` is the final time, rebuild for each `D_ION`, and select output index `5` in `batch.py`. It plots `pr/ro` by default and also loads `bz`.
+To reproduce the figure, set `DTREC=0.1` and `N_OUT=5` with the settings above, then rebuild and run once for each `D_ION`. The driver shortens the final step to reach `t=0.5` exactly. Select output index `5` in `batch.py` to plot `pr/ro` and load `bz`.
 
 ### Serial configuration
 
 Edit `mhd2d_init_.cpp` for the initial state and `hmhd2d_paras.cpp` for the domain and boundary conditions. The `setup_grid()` call uses coordinate shifts of `0.0, 0.0` for the initial sinusoidal profiles.
 
-In `mymacros.hpp`, `D_ION` sets the ion inertial length, `D_ELE` sets the artificial electron inertial length in units of the smaller grid spacing, and `HDCOEF` controls magnetic hyperdiffusion during the Hall update. The electric fields inherit the periodic MHD boundaries in both directions. See the [Hall hyperdiffusion settings](../README.md#hall-hyperdiffusion) and [electric-field correction](../README.md#artificial-electron-inertia).
+In `mymacros.hpp`, `D_ION` sets the ion inertial length, `D_ELE` sets the artificial electron inertial length in units of the smaller grid spacing, and `HDCOEF` controls magnetic hyperdiffusion during the Hall update. The electric fields inherit the periodic MHD boundaries in both directions. See the [Hall pressure update](../README.md#hall-pressure-update), [Hall hyperdiffusion settings](../README.md#hall-hyperdiffusion), and [electric-field correction](../README.md#artificial-electron-inertia).
 
-A separate fourth-order test with `D_ION=1/6`, `D_ELE=1`, `HDCOEF=0`, and `CFL=0.4` developed negative density near `t=0.311`.
+A separate fourth-order test using a conservative Hall energy update without pressure recovery developed negative density near `t=0.311` with `D_ION=1/6`, `D_ELE=1`, `HDCOEF=0`, and `CFL=0.4`.
 
 Build, run, and inspect the output using the [2D serial guide](../README.md#how-to-run-the-simulation). The driver uses a variable timestep. Read the actual snapshot times from `dat/t.dat`.
 
