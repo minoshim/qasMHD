@@ -18,19 +18,19 @@
 #define HALLP (0)
 #endif
 
-class HMHD2D: public MHD2D{
+class HMHD2D: virtual public MHD2D{
 
 public:
   void paras();                 // Case-specific parameters, including di and de
   double haldt();               // Hall CFL step, given filled magnetic and density ghosts
-  void exec_(int) override;     // Run Hall subcycles followed by each ideal MHD step
   HMHD2D();
-  ~HMHD2D() override;
+  virtual ~HMHD2D() override;
 
 protected:
+  void hall_subcycles(double dt_step) override;
   double *const hx,*const hy,*const hz; // Cell-centered Hall velocity
   double di=0.0,de=0.0;         // Ion and artificial electron inertial lengths
-  static constexpr int auto_electric_bc=3; // Outside the MHD boundary flag range
+  static constexpr int auto_electric_bc=999; // Outside the MHD boundary flag range
   int ednxs[3]={auto_electric_bc,auto_electric_bc,auto_electric_bc}; // Ex, Ey, Ez
   int ednys[3]={auto_electric_bc,auto_electric_bc,auto_electric_bc};
   // Advance one Hall substep. The caller supplies a Hall-stable dt and filled ghosts.

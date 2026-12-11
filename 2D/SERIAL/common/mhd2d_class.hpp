@@ -55,7 +55,9 @@ protected:
                   double xshift=0.5, double yshift=0.5);
   virtual void bound(double *val[], int nm,
 	     const int stxs[], const int dnxs[], const int stys[], const int dnys[]); // Set boundary condition
+  virtual void hall_subcycles(double) {}         // Before the ideal step in Hall MHD
   virtual void ideal(double);	// ideal MHD solver
+  virtual void dissipation_subcycles(double) {}  // After the ideal step in dissipative MHD
   // The whole RK team calls this hook. Hall MHD uses 3*nd shared scratch entries
   // to correct the face induction/energy fluxes and the corner electric field.
   virtual void crcte(double *fx_bz, double *fy_bz, double *fx_en, double *fy_en,

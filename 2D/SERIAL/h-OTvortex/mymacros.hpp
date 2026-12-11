@@ -4,7 +4,7 @@
 #define XMESH (200)		// Number of cells in X domain
 #define YMESH (200)		// Number of cells in Y domain
 #define N_OUT (6)		// Number of output
-#define DTREC (0.1)	// Time step for output
+#define DTREC (0.1) 		// Time step for output
 #define CFL (0.4)		// CFL value
 
 // Select solvers.
@@ -17,13 +17,9 @@
 
 #define CTW (1)		 /* Flag for CT 2D upwind weighting (Minoshima+19, ApJS,242,14) */
 
-// Artificial electron inertia length in units of min(dx,dy)
-#define D_ELE (1.0)
-
-// Hyper diffusion for Hall MHD
-#define HDCOEF (0.0)		// Hyper diffusion coefficient (def.=0, ~0.25 may be efficient)
-
-// Fix gas pressure being constant during Hall steps, although violating total energy conservation
-#define HALLP (1)		// 1 seems to be more robust
+// Hall parameters
+#define D_ELE (1.0) 		// Artificial electron inertia length in grid spacings
+#define HDCOEF (0.0) 		// Hyper diffusion coefficient (<1)
+#define HALLP (1) 		// Nonzero holds gas pressure fixed during Hall substeps
 
 #endif

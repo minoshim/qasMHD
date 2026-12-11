@@ -5,16 +5,16 @@
 
 // Dissipative MHD2D
 
-class DMHD2D: public MHD2D{
+class DMHD2D: virtual public MHD2D{
 
 public:
   double setdc();		// Set dissipation coefficients and return their maximum
   void init_();			// Set initial condition
-  void exec_(int) override;	// Run simulation
   DMHD2D();			// Constructor
-  virtual ~DMHD2D();		// Destructor
+  virtual ~DMHD2D() override;		// Destructor
 
 protected:
+  void dissipation_subcycles(double dt_step) override;
   double nu0;			// Kinematic viscosity coefficient
   double eta0;			// Resistivity coefficient
   void dsptv(double);		// Dissipation solver

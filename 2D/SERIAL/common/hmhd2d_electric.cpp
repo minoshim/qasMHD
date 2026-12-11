@@ -50,7 +50,7 @@ void HMHD2D::report_electric_bc_error() const
       for (int c=0;c<3;c++){
         const int flag=electric_bc(axis,c);
         if (flag >= -1 && flag <= 1) continue;
-        std::fprintf(stderr,"%s boundary for E%c along %c. Set edn%cs[%d] to 0, +1 or -1 in HMHD2D::paras().\n",
+        std::fprintf(stderr,"%s boundary for E%c along %c. Set edn%cs[%d] to 0, +1 or -1 in the case's paras().\n",
                      flag == auto_electric_bc ? "Ambiguous" : "Invalid electric",
                      "xyz"[c],"xy"[axis],"xy"[axis],c);
       }

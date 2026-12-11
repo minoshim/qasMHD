@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
-#include <ctime>
 #include <limits>
 
 double HMHD2D::haldt()
@@ -49,50 +48,18 @@ double HMHD2D::haldt()
   return dt_hall;
 }
 
-void HMHD2D::exec_(int flg)
+void HMHD2D::hall_subcycles(double dt_step)
 {
-  // Fixed or variable MHD step, with the same output schedule as MHD2D.
-
-  initialize_dt();
-  if (n == 0) dout_(0);
-
-  clock_t stim=clock();
-  while(flg ? (tim < tmax) : (n < nmax)){
-    check_step();
-    ++n;
-    const double remaining=tmax-tim;
-    const bool last_step=flg && dt >= remaining;
-    const double dt_step=last_step ? remaining : dt;
-    if (flg){
-      tim=last_step ? tmax : tim+dt_step;
-    } else{
-      tim=(n == nmax) ? tmax : n*dt;
-    }
-
-    bound(val,nm,stxs,dnxs,stys,dnys);
-    if (di != 0.0){
-      // As in 1D, choose equal Hall substeps at the start of this MHD step.
-      const double ratio=dt_step/haldt();
-      if (!std::isfinite(ratio) || ratio >= std::numeric_limits<int>::max()){
-        serial2d_io::abort_run("Hall substep count exceeds the supported integer range.");
-      }
-      const int hmax=1+static_cast<int>(ratio);
-      const double dt_hall=dt_step/hmax;
-      if (dt_hall <= 0.0) serial2d_io::abort_run("Hall substep underflow in exec_().");
-      for (int h=0;h<hmax;h++) hall_(dt_hall);
-    }
-    ideal(dt_step);
-
-    setdt(flg*(n % 2 == 0));
-
-    if (flg ? (tim >= trec) : ((n % nrec) == 0)){
-      cnt++;
-      trec=(cnt+1)*dtrec;
-      dout_(1);
-    }
+  if (di == 0.0) return;
+  // Choose equal Hall substeps at the start of each MHD step.
+  const double ratio=dt_step/haldt();
+  if (!std::isfinite(ratio) || ratio >= std::numeric_limits<int>::max()){
+    serial2d_io::abort_run("Hall substep count exceeds the supported integer range.");
   }
-  clock_t etim=clock();
-  printf("CPU time = %f sec.\n",(double)(etim-stim)/CLOCKS_PER_SEC);
+  const int hmax=1+static_cast<int>(ratio);
+  const double dt_hall=dt_step/hmax;
+  if (dt_hall <= 0.0) serial2d_io::abort_run("Hall substep underflow in hall_subcycles().");
+  for (int h=0;h<hmax;h++) hall_(dt_hall);
 }
 
 HMHD2D::HMHD2D():
