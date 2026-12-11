@@ -16,6 +16,7 @@ class MHD{
 public:
   // Copy inhibited
   MHD()=default;
+  virtual ~MHD() = default;
   MHD(const MHD&)=delete;
   MHD& operator=(const MHD&)=delete;
   MHD(MHD&&)=delete;
