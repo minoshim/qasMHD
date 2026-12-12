@@ -1,9 +1,11 @@
 #ifndef _CLASS_MHD2D_
 #define _CLASS_MHD2D_
 
+#include <cmath>
 #include <string>
 
 #include "mhd_class.hpp"
+#include "mhd2d_io.hpp"
 #include "mymacros.hpp"
 
 static_assert(RMN >= 0 && RMN <= 3, "RMN must be between 0 and 3");
@@ -63,6 +65,9 @@ protected:
   virtual void crcte(double *fx_bz, double *fy_bz, double *fx_en, double *fy_en,
                      double *ez, int stride, double *delta) {}
   virtual void dout_(int);	// Output data
+  virtual double max_wave_speed(); // Maximum speed for the CFL time step
+  template<bool Gravity, class FastSpeed>
+  double max_wave_speed_impl(FastSpeed fast_speed);
   void initialize_dt();      // Initialize output intervals for a new calculation
   void check_time_parameters() const;
   void check_step() const;
@@ -71,5 +76,31 @@ private:
   template<bool Gravity>
   void ideal_impl(double dt);
 };
+
+template<bool Gravity, class FastSpeed>
+double MHD2D::max_wave_speed_impl(FastSpeed fast_speed)
+{
+  double vmax=1.0;
+  for (int j=yoff;j<ny-yoff;j++){
+    for (int i=xoff;i<nx-xoff;i++){
+      const int ss=nx*j+i;
+      cx[ss]=0.5*(bx[ss]+bx[ss+stxs[4]]);
+      cy[ss]=0.5*(by[ss]+by[ss+nx*stys[5]]);
+      if constexpr (Gravity){
+        MHD::prmtv_gravity(ss);
+        if (!std::isfinite(ro[ss]) || ro[ss] <= 0.0 ||
+            !std::isfinite(pr[ss]) || pr[ss] <= 0.0){
+          serial2d_io::abort_run("Gravity requires finite, positive density and pressure in setdt().");
+        }
+      } else{
+        MHD::prmtv(ss);
+      }
+      const double speed=std::sqrt(vx[ss]*vx[ss]+vy[ss]*vy[ss])+fast_speed(ss);
+      if (!std::isfinite(speed)) serial2d_io::abort_run("Nonfinite wave speed in setdt().");
+      if (speed > vmax) vmax=speed;
+    }
+  }
+  return vmax;
+}
 
 #endif

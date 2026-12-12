@@ -1,6 +1,7 @@
 #include "mhd2d_class.hpp"
 #include "mhd2d_io.hpp"
 
+#include <cerrno>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -38,24 +39,16 @@ void MHD2D::bound(double *val[], int nm, const int stxs[], const int dnxs[], con
   }
 }
 
+double MHD2D::max_wave_speed()
+{
+  const auto fast_speed=[this](int ss){ return vfast(ss); };
+  return phi_g ? max_wave_speed_impl<true>(fast_speed) : max_wave_speed_impl<false>(fast_speed);
+}
+
 void MHD2D::setdt(int flg)
 {
   // Set time step to meet CFL, if flg is set
-  if (flg){
-    double vtmp=0.0,vmax=1.0;
-    for (int j=yoff;j<ny-yoff;j++){
-      for (int i=xoff;i<nx-xoff;i++){
-	int ss=nx*j+i;
-	cx[ss]=0.5*(bx[ss]+bx[nx*j+(i+stxs[4])]);
-	cy[ss]=0.5*(by[ss]+by[nx*(j+stys[5])+i]);
-	prmtv(ss);
-	vtmp=sqrt(vx[ss]*vx[ss]+vy[ss]*vy[ss])+vfast(ss);
-	if (!std::isfinite(vtmp)) abort_run("Nonfinite wave speed in setdt().");
-	if (vtmp > vmax) vmax=vtmp;
-      }
-    }
-    dt=cfl*dr/vmax;
-  }
+  if (flg) dt=cfl*dr/max_wave_speed();
   initialize_dt();
 }
 
@@ -151,6 +144,16 @@ void MHD2D::dout_(int msg)
   close_output(outfil,path);
   if (msg){
     printf("Output data at t=%.4f (%d iterations).\n",tim,n);
+  }
+
+  if (n == 0 && phi_g != nullptr){
+    const std::string potential_path=output_path(fildir,"g_potential.dat");
+    std::FILE *potential_file=open_output(potential_path,"wb");
+    errno=0;
+    if (std::fwrite(phi_g,sizeof(*phi_g),output_size,potential_file) != output_size){
+      output_error("fwrite",potential_path);
+    }
+    close_output(potential_file,potential_path);
   }
 }
 

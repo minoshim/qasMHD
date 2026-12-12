@@ -11,7 +11,6 @@ public:
   GMHD2D();
   ~GMHD2D() override;
   void init_();                 // Problem-specific initial state and potential
-  void setdt(int) override;
 
 protected:
   // Non-virtual: GMHD2D routines use gravity-aware primitive conversion.
@@ -23,7 +22,6 @@ protected:
   // Problem-specific boundary conditions, implemented alongside init_().
   void bound(double *values[], int nvars,
              const int stxs[], const int dnxs[], const int stys[], const int dnys[]) override;
-  void dout_(int) override;
 };
 
 #endif
