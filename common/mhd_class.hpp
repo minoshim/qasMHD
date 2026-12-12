@@ -44,7 +44,7 @@ protected:
   double *vx,*vy,*vz,*pr;	// Velocity and pressure
   double *cx,*cy,*cz;		// Magnetic field @ cell center
   double *nu,*eta;		// Kinematic viscosity and resistivity
-  double *phi_g;		// Gravitational potential
+  double *phi_g=nullptr;	// Gravitational potential, when present
   double *val[nm];		// Pointer for MHD variables
   int dnxs[nm]={0},dnys[nm]={0},dnzs[nm]={0}; // Boundary flag
   int stxs[nm]={0},stys[nm]={0},stzs[nm]={0}; // Staggered grid flag
