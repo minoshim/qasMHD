@@ -23,7 +23,6 @@ protected:
   // Problem-specific boundary conditions, implemented alongside init_().
   void bound(double *values[], int nvars,
              const int stxs[], const int dnxs[], const int stys[], const int dnys[]) override;
-  void ideal(double) override;
   void dout_(int) override;
 };
 

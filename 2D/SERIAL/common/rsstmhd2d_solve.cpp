@@ -1,24 +1,58 @@
-#include "gmhd2d_class.hpp"
+#include "rsstmhd2d_class.hpp"
 
 #include <cstddef>
 #include <vector>
 
-void GMHD2D::ideal(double dt)
+namespace {
+
+void rsst_correct(double du[8], const double v[3], const double b[3],
+                  const double db[3], double rho, double pr, double gam, double ixi)
 {
-  // 2D ideal MHD simulation with gravity
+  // PVS (Iijima+19, Eqs. 16, 20-21) or PMS (Eqs. A.8-A.9), extended to MHD.
+  // du and db are dt times the uncorrected RHS, BEFORE the RK combination.
+  // b and db use the same cell-center interpolation of the CT magnetic field.
+  if (ixi == 1.0) return;
+  const double v2=v[0]*v[0]+v[1]*v[1]+v[2]*v[2];
+  const double vdm=v[0]*du[1]+v[1]*du[2]+v[2]*du[3];
+  const double bdb=b[0]*db[0]+b[1]*db[1]+b[2]*db[2];
+  const double dp=(gam-1.0)*(du[7]-vdm+0.5*v2*du[0]-bdb);
+  const double a2=gam*pr/rho; // Physical sound speed squared, not reduced.
+  const double drho=(1.0-ixi*ixi)*dp/a2;
+  du[0]-=drho;
+#if RSST_FORM == 0
+  // PVS: preserve the velocity RHS by correcting momentum as well as density.
+  du[1]-=v[0]*drho;
+  du[2]-=v[1]*drho;
+  du[3]-=v[2]*drho;
+  // (E+P-|B|^2/2)/rho = a2/(gam-1)+|v|^2/2 for the ideal-gas EOS.
+  du[7]-=(a2/(gam-1.0)+0.5*v2)*drho;
+#else
+  // PMS: leave momentum RHS unchanged. At fixed momentum, entropy and B,
+  // (dE/dP) = (e+P-rho*|v|^2/2)/(rho*a2); e is thermal energy density.
+  du[7]-=(a2/(gam-1.0)-0.5*v2)*drho;
+#endif
+  // All three magnetic increments, including du[6] (Bz), remain unchanged.
+}
+
+}
+
+void RSSTMHD2D::ideal(double dt)
+{
+  // 2D ideal MHD simulation with RSST
   int i,j,ss,rk;
   static const double rk_fac[3][2]={{0.0,1.0},{0.5+(R_K-2)*0.25,0.5-(R_K-2)*0.25},{1./3.,2./3.}};
   const int nxy=nx*ny;
   const double dtdx=dt/dx,dtdy=dt/dy;
-  const auto func_flux=riemann[RMN];
+  const auto func_flux=rsstrie[RMN];
   const auto lfun_lr=l_interp[ODR-1];
   const auto func_lr=interpol[ODR-1];
   const auto func_bc=fcen[ODR-1];
   const auto func_df=df1[ODR-1];
-
+  const double eps=1e-12;
+  
   const std::size_t cell_size=static_cast<std::size_t>(nxy);
   const std::size_t work_size=static_cast<std::size_t>(nm)*cell_size;
-  const std::size_t required_size=5*work_size+7*cell_size;
+  const std::size_t required_size=5*work_size+9*cell_size;
   // Reuse the calling thread's storage; worker threads share the pointers below.
   // Resize only before entering OpenMP regions. Same-thread reentrant calls are unsupported.
   static thread_local std::vector<double> work;
@@ -35,10 +69,12 @@ void GMHD2D::ideal(double dt)
   double *ct=ez+cell_size;
   double *dvx=ct+cell_size;
   double *dvy=dvx+cell_size;
+  double *dbx=dvy+cell_size;
+  double *dby=dbx+cell_size;
 
   // Bz @ cell center
   cz=bz;
-
+  
   /* Copy current data */
   for (i=0;i<nm;i++){
     cpy_array(&ut[i*nxy],val[i],nxy);
@@ -46,7 +82,7 @@ void GMHD2D::ideal(double dt)
 
   /* Runge-Kutta stage */
   for (rk=0;rk<R_K;rk++){
-
+    
 #ifdef _OPENMP
 #pragma omp parallel private(i,j,ss)
 #endif
@@ -91,7 +127,7 @@ void GMHD2D::ideal(double dt)
 #pragma omp for
 #endif
       for (ss=0;ss<nxy;ss++){
-	GMHD2D::prmtv(ss);
+	prmtv(ss);
 	ez[ss]=0.0;		/* Necessary initialize at cell corner */
 	ct[ss]=0.5;
       }
@@ -111,7 +147,7 @@ void GMHD2D::ideal(double dt)
 	}
       }
 #endif
-
+      
       /* dvx and dvy at cell center for shock detection */
 #ifdef _OPENMP
 #pragma omp for
@@ -136,6 +172,14 @@ void GMHD2D::ideal(double dt)
 	bound(pv,2,stx,dnx,sty,dny);
       }
 
+      // RSST factor 1/\xi
+#ifdef _OPENMP
+#pragma omp for
+#endif
+      for (ss=0;ss<nxy;ss++){
+	rsst_(ss);
+      }
+      
       /* Primitive variable at cell face along X */
 #ifdef _OPENMP
 #pragma omp for
@@ -147,8 +191,29 @@ void GMHD2D::ideal(double dt)
 	  sl=nx*j+(i+1);
 	  sr=nx*j+i;
 	  double vl[7],vr[7];
-	  mhd_lrstate(&ro[ss],&vx[ss],&vy[ss],&vz[ss],&cy[ss],&cz[ss],&pr[ss],
-		      cx[ss],gam,1,func_lr,vl,vr);
+	  if (!RSST_UNLIMIT && (ixi[ss] == 1.0)){
+	    mhd_lrstate(&ro[ss],&vx[ss],&vy[ss],&vz[ss],&cy[ss],&cz[ss],&pr[ss],
+			cx[ss],gam,1,func_lr,vl,vr);
+	  } else{
+	    mhd_lr_single(&ro[ss], 1,func_lr,&vl[0],&vr[0]);
+	    mhd_lr_single(&vx[ss], 1,lfun_lr,&vl[1],&vr[1]);
+	    mhd_lr_single(&vy[ss], 1,lfun_lr,&vl[2],&vr[2]);
+	    mhd_lr_single(&vz[ss], 1,lfun_lr,&vl[3],&vr[3]);
+	    mhd_lr_single(&cy[ss], 1,lfun_lr,&vl[4],&vr[4]);
+	    mhd_lr_single(&cz[ss], 1,lfun_lr,&vl[5],&vr[5]);
+	    mhd_lr_single(&pr[ss], 1,lfun_lr,&vl[6],&vr[6]);
+	    if (vl[0] <= eps || vl[6] <= eps){
+	      vl[0]=ro[ss];
+	      vl[1]=vx[ss];
+	      vl[6]=pr[ss];
+	    }
+	    if (vr[0] <= eps || vr[6] <= eps){
+	      vr[0]=ro[ss];
+	      vr[1]=vx[ss];
+	      vr[6]=pr[ss];
+	    }
+	  }
+	  
 	  /* Left-face @ i+1/2 */
 	  ul[nm*sl+0]=vl[0];	/* ro */
 	  ul[nm*sl+1]=vl[1];	/* vx */
@@ -195,11 +260,11 @@ void GMHD2D::ideal(double dt)
 	  ss=nx*j+i;
 	  double flux[8]={0},bn=0.5*(ul[nm*ss+4]+ur[nm*ss+4]);
 	  double dvsd[2]={(vx[nx*j+i]-vx[nx*j+(i-1)]),min(dvy[nx*j+(i-1)],dvy[nx*j+i])};
-	  func_flux(ul[nm*ss+0],ul[nm*ss+1],ul[nm*ss+2],ul[nm*ss+3],ul[nm*ss+5],ul[nm*ss+6],ul[nm*ss+7],
-		    ur[nm*ss+0],ur[nm*ss+1],ur[nm*ss+2],ur[nm*ss+3],ur[nm*ss+5],ur[nm*ss+6],ur[nm*ss+7],
+	  func_flux(ul[nm*ss+0],ul[nm*ss+1],ul[nm*ss+2],ul[nm*ss+3],ul[nm*ss+5],ul[nm*ss+6],ul[nm*ss+7],ixi[ss-1],
+		    ur[nm*ss+0],ur[nm*ss+1],ur[nm*ss+2],ur[nm*ss+3],ur[nm*ss+5],ur[nm*ss+6],ur[nm*ss+7],ixi[ss  ],
 		    bn,gam,dvsd,
 		    &flux[0],&flux[1],&flux[2],&flux[3],&flux[5],&flux[6],&flux[7]);
-
+	  
 	  fx[nm*ss+0]=flux[0];	/* ro */
 	  fx[nm*ss+1]=flux[1];	/* mx */
 	  fx[nm*ss+2]=flux[2];	/* my */
@@ -208,7 +273,6 @@ void GMHD2D::ideal(double dt)
 	  fx[nm*ss+5]=flux[5];	/* by */
 	  fx[nm*ss+6]=flux[6];	/* bz */
 	  fx[nm*ss+7]=flux[7];	/* en */
-	  fx[nm*ss+7]+=flux[0]*0.5*(phi_g[ss- 1]+phi_g[ss]); /* Work done by gravity */
 	  /* Split central and upwind parts in numerical flux of By */
 	  fc[ss]=0.5*(ql[ss]+qr[ss]); /* Central part */
 	  fx[nm*ss+5]-=fc[ss];	      /* Upwind part */
@@ -263,8 +327,29 @@ void GMHD2D::ideal(double dt)
 	  sl=nx*(j+1)+i;
 	  sr=nx*j+i;
 	  double vl[7],vr[7];
-	  mhd_lrstate(&ro[ss],&vy[ss],&vz[ss],&vx[ss],&cz[ss],&cx[ss],&pr[ss],
-		      cy[ss],gam,nx,func_lr,vl,vr);
+	  if (!RSST_UNLIMIT && (ixi[ss] == 1.0)){
+	    mhd_lrstate(&ro[ss],&vy[ss],&vz[ss],&vx[ss],&cz[ss],&cx[ss],&pr[ss],
+			cy[ss],gam,nx,func_lr,vl,vr);
+	  } else{
+	    mhd_lr_single(&ro[ss],nx,func_lr,&vl[0],&vr[0]);
+	    mhd_lr_single(&vy[ss],nx,lfun_lr,&vl[1],&vr[1]);
+	    mhd_lr_single(&vz[ss],nx,lfun_lr,&vl[2],&vr[2]);
+	    mhd_lr_single(&vx[ss],nx,lfun_lr,&vl[3],&vr[3]);
+	    mhd_lr_single(&cz[ss],nx,lfun_lr,&vl[4],&vr[4]);
+	    mhd_lr_single(&cx[ss],nx,lfun_lr,&vl[5],&vr[5]);
+	    mhd_lr_single(&pr[ss],nx,lfun_lr,&vl[6],&vr[6]);
+	    if (vl[0] <= eps || vl[6] <= eps){
+	      vl[0]=ro[ss];
+	      vl[1]=vy[ss];
+	      vl[6]=pr[ss];
+	    }
+	    if (vr[0] <= eps || vr[6] <= eps){
+	      vr[0]=ro[ss];
+	      vr[1]=vy[ss];
+	      vr[6]=pr[ss];
+	    }
+	  }
+	  
 	  /* Left-face @ j+1/2 */
 	  ul[nm*sl+0]=vl[0];	/* ro */
 	  ul[nm*sl+1]=vl[1];	/* vy */
@@ -311,8 +396,8 @@ void GMHD2D::ideal(double dt)
 	  ss=nx*j+i;
 	  double flux[8]={0},bn=0.5*(ul[nm*ss+4]+ur[nm*ss+4]);
 	  double dvsd[2]={(vy[nx*j+i]-vy[nx*(j-1)+i]),min(dvx[nx*(j-1)+i],dvx[nx*j+i])};
-	  func_flux(ul[nm*ss+0],ul[nm*ss+1],ul[nm*ss+2],ul[nm*ss+3],ul[nm*ss+5],ul[nm*ss+6],ul[nm*ss+7],
-		    ur[nm*ss+0],ur[nm*ss+1],ur[nm*ss+2],ur[nm*ss+3],ur[nm*ss+5],ur[nm*ss+6],ur[nm*ss+7],
+	  func_flux(ul[nm*ss+0],ul[nm*ss+1],ul[nm*ss+2],ul[nm*ss+3],ul[nm*ss+5],ul[nm*ss+6],ul[nm*ss+7],ixi[ss-nx],
+		    ur[nm*ss+0],ur[nm*ss+1],ur[nm*ss+2],ur[nm*ss+3],ur[nm*ss+5],ur[nm*ss+6],ur[nm*ss+7],ixi[ss   ],
 		    bn,gam,dvsd,
 		    &flux[0],&flux[1],&flux[2],&flux[3],&flux[5],&flux[6],&flux[7]);
 
@@ -324,7 +409,6 @@ void GMHD2D::ideal(double dt)
 	  fy[nm*ss+6]=flux[5];	/* bz */
 	  fy[nm*ss+4]=flux[6];	/* bx */
 	  fy[nm*ss+7]=flux[7];	/* en */
-	  fy[nm*ss+7]+=flux[0]*0.5*(phi_g[ss-nx]+phi_g[ss]); /* Work done by gravity */
 	  /* Split central and upwind parts in numerical flux of Bx */
 	  fc[ss]=0.5*(ql[ss]+qr[ss]); /* Central part */
 	  fy[nm*ss+4]-=fc[ss];	      /* Upwind part */
@@ -368,7 +452,45 @@ void GMHD2D::ideal(double dt)
 	}
       }
 
-      /* Update variables at cell center */
+      /* CT increments: dt times the RHS, without an RK update yet. */
+#ifdef _OPENMP
+#pragma omp for nowait
+#endif
+      for (j=yoff;j<ny-yoff;j++){
+#ifdef _OPENMP
+#pragma omp simd private(ss)
+#endif
+	for (i=xoff;i<nx-xoff+1;i++){
+	  ss=nx*j+i;
+	  double stencil[4]={ez[ss-nx],ez[ss],ez[ss+nx],ez[ss+2*nx]};
+	  dbx[ss]=-dtdy*func_df(&stencil[1]);
+	}
+      }
+#ifdef _OPENMP
+#pragma omp for
+#endif
+      for (j=yoff;j<ny-yoff+1;j++){
+#ifdef _OPENMP
+#pragma omp simd private(ss)
+#endif
+	for (i=xoff;i<nx-xoff;i++){
+	  ss=nx*j+i;
+	  double stencil[4]={ez[ss-1],ez[ss],ez[ss+1],ez[ss+2]};
+	  dby[ss]=+dtdx*func_df(&stencil[1]);
+	}
+      }
+#ifdef _OPENMP
+#pragma omp single
+#endif
+      {
+	// Current magnetic boundaries are linear and homogeneous, so the same
+	// operators apply to increments. Inhomogeneous/time-dependent boundaries
+	// would require their own increment boundary conditions.
+	double *db[]={dbx,dby};
+	bound(db,2,&stxs[4],&dnxs[4],&stys[4],&dnys[4]);
+      }
+
+      /* Conservative increments, PVS/PMS correction, then RK combination. */
 #ifdef _OPENMP
 #pragma omp for nowait
 #endif
@@ -378,17 +500,26 @@ void GMHD2D::ideal(double dt)
 #endif
 	for (i=xoff;i<nx-xoff;i++){
 	  ss=nx*j+i;
-	  double *val1[]={val[0]+ss,val[1]+ss,val[2]+ss,val[3]+ss,val[4]+ss,val[5]+ss,val[6]+ss,val[7]+ss};
-	  double val0[]={ut[0*nxy+ss],ut[1*nxy+ss],ut[2*nxy+ss],ut[3*nxy+ss],ut[4*nxy+ss],ut[5*nxy+ss],ut[6*nxy+ss],ut[7*nxy+ss]};
-	  const double ro_stage=ro[ss]; // Density at the start of this RK stage for gravity
-	  mhd_updt2d(val1[0],val0[0],&fx[nm*ss+0],&fy[nm*ss+0],dtdx,dtdy,rk_fac[rk],nm,nm*nx,func_df); // ro
-	  mhd_updt2d(val1[1],val0[1],&fx[nm*ss+1],&fy[nm*ss+1],dtdx,dtdy,rk_fac[rk],nm,nm*nx,func_df); // mx
-	  mhd_updt2d(val1[2],val0[2],&fx[nm*ss+2],&fy[nm*ss+2],dtdx,dtdy,rk_fac[rk],nm,nm*nx,func_df); // my
-	  mhd_updt2d(val1[3],val0[3],&fx[nm*ss+3],&fy[nm*ss+3],dtdx,dtdy,rk_fac[rk],nm,nm*nx,func_df); // mz
-	  mhd_updt2d(val1[6],val0[6],&fx[nm*ss+6],&fy[nm*ss+6],dtdx,dtdy,rk_fac[rk],nm,nm*nx,func_df); // bz
-	  mhd_updt2d(val1[7],val0[7],&fx[nm*ss+7],&fy[nm*ss+7],dtdx,dtdy,rk_fac[rk],nm,nm*nx,func_df); // en
-	  mx[ss]+=-rk_fac[rk][1]*ro_stage*0.5*(phi_g[ss+ 1]-phi_g[ss- 1])*dtdx; /* Work done by gravity */
-	  my[ss]+=-rk_fac[rk][1]*ro_stage*0.5*(phi_g[ss+nx]-phi_g[ss-nx])*dtdy; /* Work done by gravity */
+	  double du[nm]={0};
+	  for (int m=0;m<nm;m++){
+	    if (m == 4 || m == 5) continue; // Bx, By are updated by CT.
+	    const double *f=&fx[nm*ss+m],*g=&fy[nm*ss+m];
+	    double fs[4]={f[-nm],f[0],f[nm],f[2*nm]};
+	    double gs[4]={g[-nm*nx],g[0],g[nm*nx],g[2*nm*nx]};
+	    du[m]=-dtdx*func_df(&fs[1])-dtdy*func_df(&gs[1]);
+	  }
+	  if (ixi[ss] < 1.0){
+	    const double v[3]={vx[ss],vy[ss],vz[ss]};
+	    const double b[3]={cx[ss],cy[ss],cz[ss]};
+	    const double db[3]={bcell(&dbx[ss],1,func_bc),
+	                        bcell(&dby[ss],nx,func_bc),du[6]};
+	    rsst_correct(du,v,b,db,ro[ss],pr[ss],gam,ixi[ss]);
+	  }
+	  // Read all stage quantities above before changing any conserved variable.
+	  for (int m=0;m<nm;m++){
+	    if (m == 4 || m == 5) continue;
+	    rk_updt(&val[m][ss],ut[m*nxy+ss],du[m],rk_fac[rk][0],rk_fac[rk][1]);
+	  }
 	}
       }
       /* Update CT Bx */
@@ -401,7 +532,7 @@ void GMHD2D::ideal(double dt)
 #endif
 	for (i=xoff;i<nx-xoff+1;i++){
 	  ss=nx*j+i;
-	  mhd_updt2d_ctb(&bx[ss],ut[4*nxy+ss],&ez[ss],+dtdy,rk_fac[rk],nx,func_df);
+	  rk_updt(&bx[ss],ut[4*nxy+ss],dbx[ss],rk_fac[rk][0],rk_fac[rk][1]);
 	}
       }
       /* Update CT By */
@@ -414,7 +545,7 @@ void GMHD2D::ideal(double dt)
 #endif
 	for (i=xoff;i<nx-xoff;i++){
 	  ss=nx*j+i;
-	  mhd_updt2d_ctb(&by[ss],ut[5*nxy+ss],&ez[ss],-dtdx,rk_fac[rk], 1,func_df);
+	  rk_updt(&by[ss],ut[5*nxy+ss],dby[ss],rk_fac[rk][0],rk_fac[rk][1]);
 	}
       }
 

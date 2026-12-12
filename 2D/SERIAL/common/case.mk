@@ -52,7 +52,7 @@ ifeq ($(RSST),1)
 # GRSSTMHD2D combines gravity with RSST and inherits RSSTMHD2D, not GMHD2D.
 COMMON_NAMES += grsstmhd2d_class grsstmhd2d_solve
 else
-COMMON_NAMES += gmhd2d_class gmhd2d_solve
+COMMON_NAMES += gmhd2d_class
 endif
 endif
 ifeq ($(RSST),1)

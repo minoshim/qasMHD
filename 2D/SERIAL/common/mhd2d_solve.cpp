@@ -3,7 +3,8 @@
 #include <cstddef>
 #include <vector>
 
-void MHD2D::ideal(double dt)
+template<bool Gravity>
+void MHD2D::ideal_impl(double dt)
 {
   // 2D ideal MHD simulation
   int i,j,ss,rk;
@@ -91,7 +92,11 @@ void MHD2D::ideal(double dt)
 #pragma omp for
 #endif
       for (ss=0;ss<nxy;ss++){
-	prmtv(ss);
+	if constexpr (Gravity){
+	  MHD::prmtv_gravity(ss);
+	} else{
+	  MHD::prmtv(ss);
+	}
 	ez[ss]=0.0;		/* Necessary initialize at cell corner */
 	ct[ss]=0.5;
       }
@@ -208,6 +213,9 @@ void MHD2D::ideal(double dt)
 	  fx[nm*ss+5]=flux[5];	/* by */
 	  fx[nm*ss+6]=flux[6];	/* bz */
 	  fx[nm*ss+7]=flux[7];	/* en */
+	  if constexpr (Gravity){
+	    fx[nm*ss+7]+=flux[0]*0.5*(phi_g[ss-1]+phi_g[ss]);
+	  }
 	  /* Split central and upwind parts in numerical flux of By */
 	  fc[ss]=0.5*(ql[ss]+qr[ss]); /* Central part */
 	  fx[nm*ss+5]-=fc[ss];	      /* Upwind part */
@@ -323,6 +331,9 @@ void MHD2D::ideal(double dt)
 	  fy[nm*ss+6]=flux[5];	/* bz */
 	  fy[nm*ss+4]=flux[6];	/* bx */
 	  fy[nm*ss+7]=flux[7];	/* en */
+	  if constexpr (Gravity){
+	    fy[nm*ss+7]+=flux[0]*0.5*(phi_g[ss-nx]+phi_g[ss]);
+	  }
 	  /* Split central and upwind parts in numerical flux of Bx */
 	  fc[ss]=0.5*(ql[ss]+qr[ss]); /* Central part */
 	  fy[nm*ss+4]-=fc[ss];	      /* Upwind part */
@@ -381,12 +392,17 @@ void MHD2D::ideal(double dt)
 	  ss=nx*j+i;
 	  double *val1[]={val[0]+ss,val[1]+ss,val[2]+ss,val[3]+ss,val[4]+ss,val[5]+ss,val[6]+ss,val[7]+ss};
 	  double val0[]={ut[0*nxy+ss],ut[1*nxy+ss],ut[2*nxy+ss],ut[3*nxy+ss],ut[4*nxy+ss],ut[5*nxy+ss],ut[6*nxy+ss],ut[7*nxy+ss]};
+	  const double ro_stage=Gravity ? ro[ss] : 0.0; // Density before this RK stage updates it
 	  mhd_updt2d(val1[0],val0[0],&fx[nm*ss+0],&fy[nm*ss+0],dtdx,dtdy,rk_fac[rk],nm,nm*nx,func_df); // ro
 	  mhd_updt2d(val1[1],val0[1],&fx[nm*ss+1],&fy[nm*ss+1],dtdx,dtdy,rk_fac[rk],nm,nm*nx,func_df); // mx
 	  mhd_updt2d(val1[2],val0[2],&fx[nm*ss+2],&fy[nm*ss+2],dtdx,dtdy,rk_fac[rk],nm,nm*nx,func_df); // my
 	  mhd_updt2d(val1[3],val0[3],&fx[nm*ss+3],&fy[nm*ss+3],dtdx,dtdy,rk_fac[rk],nm,nm*nx,func_df); // mz
 	  mhd_updt2d(val1[6],val0[6],&fx[nm*ss+6],&fy[nm*ss+6],dtdx,dtdy,rk_fac[rk],nm,nm*nx,func_df); // bz
 	  mhd_updt2d(val1[7],val0[7],&fx[nm*ss+7],&fy[nm*ss+7],dtdx,dtdy,rk_fac[rk],nm,nm*nx,func_df); // en
+	  if constexpr (Gravity){
+	    mx[ss]-=rk_fac[rk][1]*ro_stage*0.5*(phi_g[ss+1]-phi_g[ss-1])*dtdx;
+	    my[ss]-=rk_fac[rk][1]*ro_stage*0.5*(phi_g[ss+nx]-phi_g[ss-nx])*dtdy;
+	  }
 	}
       }
       /* Update CT Bx */
@@ -420,5 +436,14 @@ void MHD2D::ideal(double dt)
 
     /* Boundary condition */
     bound(val,nm,stxs,dnxs,stys,dnys);
+  }
+}
+
+void MHD2D::ideal(double dt)
+{
+  if (phi_g != nullptr){
+    ideal_impl<true>(dt);
+  } else{
+    ideal_impl<false>(dt);
   }
 }

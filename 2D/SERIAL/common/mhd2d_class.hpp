@@ -66,6 +66,10 @@ protected:
   void initialize_dt();      // Initialize output intervals for a new calculation
   void check_time_parameters() const;
   void check_step() const;
+
+private:
+  template<bool Gravity>
+  void ideal_impl(double dt);
 };
 
 #endif
