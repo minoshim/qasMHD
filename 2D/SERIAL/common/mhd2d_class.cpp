@@ -48,7 +48,10 @@ double MHD2D::max_wave_speed()
 void MHD2D::setdt(int flg)
 {
   // Set time step to meet CFL, if flg is set
-  if (flg) dt=cfl*dr/max_wave_speed();
+  if (flg){
+    dt=cfl*dr/max_wave_speed();
+    limit_dissipation_dt();
+  }
   initialize_dt();
 }
 

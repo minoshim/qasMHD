@@ -57,6 +57,7 @@ void MHD2D::setdt(int flg)
     check_mpi(MPI_Allreduce(&local_vmax,&vmax,1,MPI_DOUBLE,MPI_MAX,MPI_COMM_WORLD),
               "Wave-speed reduction failed.");
     dt=cfl*dr/vmax;
+    limit_dissipation_dt();
   }
   initialize_dt();
 }

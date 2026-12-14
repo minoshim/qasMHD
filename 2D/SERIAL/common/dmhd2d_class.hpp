@@ -14,7 +14,7 @@ public:
   virtual ~DMHD2D() override;		// Destructor
 
 protected:
-  void ideal(double dt_step) override;  // Coupled ideal, viscous and resistive RK steps
+  void limit_dissipation_dt() override;
   double nu0;			// Kinematic viscosity coefficient
   double eta0;			// Resistivity coefficient
 };

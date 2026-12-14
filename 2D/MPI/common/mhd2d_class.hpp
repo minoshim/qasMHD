@@ -85,6 +85,7 @@ protected:
 
   virtual void bound(double *val[], int nm,
 	     const int stxs[], const int dnxs[], const int stys[], const int dnys[]); // Set boundary condition
+  virtual void limit_dissipation_dt() {} // DMHD2D limits the CFL step for viscosity and resistivity
   virtual void ideal(double);	// MHD solver with optional viscosity and resistivity
   virtual void dout_(int);	// Output data
   virtual double max_wave_speed(); // Rank-local maximum speed for the CFL time step
