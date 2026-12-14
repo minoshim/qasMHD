@@ -58,8 +58,7 @@ protected:
   virtual void bound(double *val[], int nm,
 	     const int stxs[], const int dnxs[], const int stys[], const int dnys[]); // Set boundary condition
   virtual void hall_subcycles(double) {}         // Before the ideal step in Hall MHD
-  virtual void ideal(double);	// ideal MHD solver
-  virtual void dissipation_subcycles(double) {}  // After the ideal step in dissipative MHD
+  virtual void ideal(double);	// MHD solver with optional viscosity and resistivity
   // The whole RK team calls this hook. Hall MHD uses 3*nd shared scratch entries
   // to correct the face induction/energy fluxes and the corner electric field.
   virtual void crcte(double *fx_bz, double *fy_bz, double *fx_en, double *fy_en,
@@ -73,8 +72,10 @@ protected:
   void check_step() const;
 
 private:
-  template<bool Gravity>
+  template<bool Gravity, bool Dissipation>
   void ideal_impl(double dt);
+  template<bool Viscosity, bool Resistivity>
+  void add_dissipative_fluxes(double *fx, double *fy, double *ez, double *work);
 };
 
 template<bool Gravity, class FastSpeed>

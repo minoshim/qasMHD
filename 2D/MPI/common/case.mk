@@ -32,7 +32,7 @@ endif
 # Every case uses the shared MHD class and ideal solver.
 COMMON_NAMES ?= mhd2d_class mhd2d_solve
 ifeq ($(DISSIPATION),1)
-COMMON_NAMES += dmhd2d_class dmhd2d_solve
+COMMON_NAMES += dmhd2d_class
 endif
 ifeq ($(GRAVITY),1)
 COMMON_NAMES += gmhd2d_class

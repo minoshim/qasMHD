@@ -43,7 +43,8 @@ protected:
   double *bx,*by,*bz;		// Magnetic field @ cell edge
   double *vx,*vy,*vz,*pr;	// Velocity and pressure
   double *cx,*cy,*cz;		// Magnetic field @ cell center
-  double *nu,*eta;		// Kinematic viscosity and resistivity
+  double *nu=nullptr;		// Kinematic viscosity, when present
+  double *eta=nullptr;		// Resistivity, when present
   double *phi_g=nullptr;	// Gravitational potential, when present
   double *val[nm];		// Pointer for MHD variables
   int dnxs[nm]={0},dnys[nm]={0},dnzs[nm]={0}; // Boundary flag

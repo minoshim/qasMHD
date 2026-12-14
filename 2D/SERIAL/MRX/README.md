@@ -15,7 +15,7 @@ This figure was regenerated at `t=90` with `XMESH=1024`, `YMESH=128`, `RMN=2` (L
 
 ### Serial configuration
 
-This case uses the shared `DMHD2D` implementation in `../common/`; its Makefile selects the dissipative sources with `DISSIPATION := 1`. `dmhd2d_init_.cpp` defines both the initial state and `DMHD2D::setdc()`, where the viscosity and resistivity profiles are configured. `REV` and `REM` in `mymacros.hpp` set their normalization. The current update applies ideal MHD followed by subcycled dissipation.
+This case uses the shared `DMHD2D` implementation in `../common/`; its Makefile selects the dissipative sources with `DISSIPATION := 1`. `dmhd2d_init_.cpp` defines both the initial state and `DMHD2D::setdc()`, where the viscosity and resistivity profiles are configured. `REV` and `REM` in `mymacros.hpp` set their normalization. Each diffusion-limited substep advances the ideal, viscous and resistive fluxes together at every Runge–Kutta stage.
 
 Edit `mhd2d_paras.cpp` for `setup_grid()` and boundary conditions. The magnetic perturbation remains active with `RANDOM=0`; `RANDOM=1` additionally enables velocity noise through `rand_noise_mt()`. For reproducibility, replace the time-based `seed` in `dmhd2d_init_.cpp` with a fixed value.
 

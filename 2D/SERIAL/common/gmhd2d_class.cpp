@@ -2,7 +2,7 @@
 
 GMHD2D::GMHD2D()
 {
-  phi_g=new double[nd];
+  phi_g=new double[nd]();
 }
 
 GMHD2D::~GMHD2D()

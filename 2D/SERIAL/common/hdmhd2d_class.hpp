@@ -8,6 +8,7 @@
 class HDMHD2D: public HMHD2D, public DMHD2D{
 
 public:
+  using DMHD2D::DMHD2D;
   void paras();                 // Case-specific grid, boundaries and Hall parameters
   using DMHD2D::init_;          // Also initializes the dissipation coefficients
 };

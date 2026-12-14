@@ -8,7 +8,7 @@ This case adds Hall drift to the [MRX Harris current sheet](../MRX/README.md). A
 - Edit this directory's `dmhd2d_init_.cpp` for the initial conditions and the spatial profiles in `DMHD2D::setdc()`. Set the Reynolds numbers `REV` and `REM` in `mymacros.hpp`.
 - `D_ELE`, `HDCOEF`, and `HALLP` in `mymacros.hpp` control artificial electron inertia, Hall hyperdiffusion, and the Hall pressure update. All three default to zero here. To reproduce the dissipative MRX case, set `di=0.0`, keep `D_ELE=0.0`, and use matching MRX settings.
 
-The Makefile selects both `HALL := 1` and `DISSIPATION := 1`. Each outer step advances Hall substeps, one ideal MHD step, then viscous and resistive substeps. See the [2D serial guide](../README.md) for build, run, and visualization commands.
+The Makefile selects both `HALL := 1` and `DISSIPATION := 1`. Each outer step advances Hall substeps followed by diffusion-limited substeps that combine the ideal, viscous and resistive fluxes. With artificial electron inertia enabled, the electric-field correction includes the resistive field. See the [2D serial guide](../README.md) for build, run, and visualization commands.
 
 ## License
 

@@ -77,8 +77,8 @@ void DMHD2D::init_()
 
   // Set kinematic viscosity and resistivity coefficients
   double al=sqrt((b0*b0+bg*bg)/ro0);
-  nu0=al*lambda/REV;
-  eta0=al*lambda/REM;
+  nu0=nu ? al*lambda/REV : 0.0;
+  eta0=eta ? al*lambda/REM : 0.0;
   setdc();
   // Message
   {
@@ -90,21 +90,22 @@ void DMHD2D::init_()
 double DMHD2D::setdc()
 {
   // Set dissipation coefficients and return their maximum.
-  double dcmax=0.0,dtmp;
+  double dcmax=0.0;
   for (int j=0;j<ny;j++){
     for (int i=0;i<nx;i++){
       int ss=nx*j+i;
       
-      // nu[ss]=nu0;
-      // eta[ss]=eta0;
-
-      // Localized dissipation
-      double r=sqrt(x[i]*x[i]+y[j]*y[j]);
-      nu[ss]=nu0*exp(-r/lambda);
-      eta[ss]=eta0*exp(-r/lambda);
-      
-      dtmp=max(2*nu[ss],eta[ss]); // Factor 2 is multiplied in viscous coef. for robust estimation
-      if (dtmp > dcmax) dcmax=dtmp;
+      // const double profile=1.0; // Uniform dissipation
+      const double r=sqrt(x[i]*x[i]+y[j]*y[j]);
+      const double profile=exp(-r/lambda); // Localized dissipation
+      if (nu != nullptr){
+        nu[ss]=nu0*profile;
+        dcmax=max(dcmax,2*nu[ss]); // Safety factor for viscosity
+      }
+      if (eta != nullptr){
+        eta[ss]=eta0*profile;
+        dcmax=max(dcmax,eta[ss]);
+      }
     }
   }
   return dcmax;

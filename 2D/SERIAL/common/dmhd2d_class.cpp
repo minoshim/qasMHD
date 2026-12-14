@@ -1,23 +1,33 @@
 #include "dmhd2d_class.hpp"
+#include "mhd2d_io.hpp"
 
-void DMHD2D::dissipation_subcycles(double dt_step)
+#include <cmath>
+#include <limits>
+
+void DMHD2D::ideal(double dt_step)
 {
   const double dcmax=setdc();
-  if (dcmax > 1e-15){
-    const int ncmax=1+static_cast<int>(6*(dcmax*dt_step)/(dr*dr));
-    const double dt_diff=dt_step/ncmax;
-    for (int nc=0;nc<ncmax;nc++){
-      bound(val,nm,stxs,dnxs,stys,dnys);
-      dsptv(dt_diff);
-    }
+  if (!std::isfinite(dcmax) || dcmax < 0.0) serial2d_io::abort_run("Invalid dissipation coefficient.");
+  if (dcmax <= 1e-15){
+    MHD2D::ideal(dt_step);
+    return;
+  }
+
+  const double ratio=6*dcmax*dt_step/(dr*dr);
+  if (!std::isfinite(ratio) || ratio >= std::numeric_limits<int>::max()){
+    serial2d_io::abort_run("Dissipation substep count exceeds the supported integer range.");
+  }
+  const int nsub=1+static_cast<int>(ratio);
+  const double dt_sub=dt_step/nsub;
+  for (int sub=0;sub<nsub;sub++){
+    MHD2D::ideal(dt_sub);
   }
 }
 
-DMHD2D::DMHD2D()
+DMHD2D::DMHD2D(bool use_viscosity, bool use_resistivity)
 {
-  // constructor  
-  nu=new double[nd];
-  eta=new double[nd];
+  if (use_viscosity) nu=new double[nd]();
+  if (use_resistivity) eta=new double[nd]();
 }
 
 DMHD2D::~DMHD2D()

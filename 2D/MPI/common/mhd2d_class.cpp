@@ -85,7 +85,6 @@ void MHD2D::exec_(int flg)
 
     bound(val,nm,stxs,dnxs,stys,dnys);
     ideal(dt_step);
-    dissipation_subcycles(dt_step);
 
     setdt(flg*(n % 2 == 0));
     

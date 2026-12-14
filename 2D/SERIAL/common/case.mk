@@ -45,7 +45,7 @@ ifeq ($(HALL),1)
 COMMON_NAMES += hmhd2d_class hmhd2d_solve hmhd2d_electric
 endif
 ifeq ($(DISSIPATION),1)
-COMMON_NAMES += dmhd2d_class dmhd2d_solve
+COMMON_NAMES += dmhd2d_class
 endif
 ifeq ($(GRAVITY),1)
 ifeq ($(RSST),1)

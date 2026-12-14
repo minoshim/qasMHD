@@ -19,7 +19,7 @@ Run `make` in this directory; it compiles shared sources with the local `mymacro
 
 Random velocity perturbations use `rand_noise_mt()` with a common base seed and the X rank coordinate; ranks sharing an X subdomain use the same sequence across Y. The temporary `dvy` array is a checked `std::vector`. See [the MPI guide](../README.md) for fixed-seed runs and reproducibility limits.
 
-The diffusion substep safety coefficient is 6, matching SERIAL. The existing ideal/dissipative splitting order is retained.
+The diffusion substep safety coefficient is 6, matching SERIAL. Each substep advances the ideal, viscous and resistive fluxes in the same Runge–Kutta stages.
 
 ## License
 

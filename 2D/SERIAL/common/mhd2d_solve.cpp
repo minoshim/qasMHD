@@ -3,10 +3,10 @@
 #include <cstddef>
 #include <vector>
 
-template<bool Gravity>
+template<bool Gravity, bool Dissipation>
 void MHD2D::ideal_impl(double dt)
 {
-  // 2D ideal MHD simulation
+  // Advance the ideal and enabled dissipative fluxes in the same RK stages.
   int i,j,ss,rk;
   static const double rk_fac[3][2]={{0.0,1.0},{0.5+(R_K-2)*0.25,0.5-(R_K-2)*0.25},{1./3.,2./3.}};
   const int nxy=nx*ny;
@@ -377,7 +377,14 @@ void MHD2D::ideal_impl(double dt)
 	}
       }
 
-      // Hall MHD uses the completed CUCT field. The reconstruction workspace is free.
+      // Select the active terms outside the face loops. Reuse reconstruction storage.
+      if constexpr (Dissipation){
+        if (nu == nullptr) add_dissipative_fluxes<false,true>(fx,fy,ez,ul);
+        else if (eta == nullptr) add_dissipative_fluxes<true,false>(fx,fy,ez,ul);
+        else add_dissipative_fluxes<true,true>(fx,fy,ez,ul);
+      }
+
+      // Correct the combined induction and energy fluxes in Hall MHD.
       crcte(fx+6,fy+6,fx+7,fy+7,ez,nm,ul);
 
       /* Update variables at cell center */
@@ -441,9 +448,83 @@ void MHD2D::ideal_impl(double dt)
 
 void MHD2D::ideal(double dt)
 {
-  if (phi_g != nullptr){
-    ideal_impl<true>(dt);
+  if (nu != nullptr || eta != nullptr){
+    if (phi_g != nullptr) ideal_impl<true,true>(dt);
+    else ideal_impl<false,true>(dt);
+  } else if (phi_g != nullptr){
+    ideal_impl<true,false>(dt);
   } else{
-    ideal_impl<false>(dt);
+    ideal_impl<false,false>(dt);
+  }
+}
+
+template<bool Viscosity, bool Resistivity>
+void MHD2D::add_dissipative_fluxes(double *fx, double *fy, double *ez, double *work)
+{
+  // Called collectively by the RK team after CUCT, before any electric-field correction.
+  double *ex_eta=work,*ey_eta=ex_eta+nd,*ez_eta=ey_eta+nd;
+  const double idx=1.0/dx,idy=1.0/dy;
+  const auto func_fc=fcen[ODR-1];
+  const auto func_df=df1[ODR-1];
+
+  if constexpr (Resistivity){
+#ifdef _OPENMP
+#pragma omp for
+#endif
+    for (int j=2;j<ny-1;j++){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+      for (int i=2;i<nx-1;i++){
+        const int ss=nx*j+i;
+        mhd_ct_eres(bx+ss,by+ss,bz+ss,eta+ss,idx,idy,0.0,1,nx,0,func_df,
+                    ex_eta+ss,ey_eta+ss,ez_eta+ss);
+        ez[ss]+=ez_eta[ss];
+      }
+    }
+  }
+
+  // Include the extra faces used by the fourth-order divergence and the Hall filter.
+#ifdef _OPENMP
+#pragma omp for
+#endif
+  for (int j=yoff-1;j<=ny-yoff+1;j++){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+    for (int i=xoff-1;i<=nx-xoff+1;i++){
+      const int ss=nx*j+i;
+      double fen_x=0.0,fen_y=0.0;
+      if constexpr (Viscosity){
+        double fmx,fmy,fmz;
+        const double rnu_x=0.5*(ro[ss-1]*nu[ss-1]+ro[ss]*nu[ss]);
+        calc_flux_viscous(vx+ss,vy+ss,vz+ss,rnu_x,idx,idy,0.0,1,nx,0,func_fc,func_df,
+                          &fmx,&fmy,&fmz,&fen_x);
+        fx[nm*ss+1]+=fmx;
+        fx[nm*ss+2]+=fmy;
+        fx[nm*ss+3]+=fmz;
+
+        const double rnu_y=0.5*(ro[ss-nx]*nu[ss-nx]+ro[ss]*nu[ss]);
+        calc_flux_viscous(vy+ss,vz+ss,vx+ss,rnu_y,idy,0.0,idx,nx,0,1,func_fc,func_df,
+                          &fmy,&fmz,&fmx,&fen_y);
+        fy[nm*ss+1]+=fmx;
+        fy[nm*ss+2]+=fmy;
+        fy[nm*ss+3]+=fmz;
+      }
+      if constexpr (Resistivity){
+        double fbz,fen_res,unused_ct_flux;
+        calc_flux_resistive(by+ss,bz+ss,ey_eta+ss,ez_eta+ss,1,nx,0,func_fc,
+                            &unused_ct_flux,&fbz,&fen_res);
+        fx[nm*ss+6]+=fbz; // +Ey
+        fen_x+=fen_res;
+
+        calc_flux_resistive(bz+ss,bx+ss,ez_eta+ss,ex_eta+ss,nx,0,1,func_fc,
+                            &fbz,&unused_ct_flux,&fen_res);
+        fy[nm*ss+6]+=fbz; // -Ex
+        fen_y+=fen_res;
+      }
+      fx[nm*ss+7]+=fen_x;
+      fy[nm*ss+7]+=fen_y;
+    }
   }
 }
