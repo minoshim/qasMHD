@@ -15,7 +15,7 @@ void DMHD2D::dsptv(double dt)
   const std::size_t work_size=static_cast<std::size_t>(nm)*cell_size;
   const std::size_t required_size=3*work_size+3*cell_size;
   // Reuse the calling thread's storage; worker threads share the pointers below.
-  // Resize before OpenMP regions. Same-thread reentrant calls are unsupported.
+  // Resize only before entering OpenMP regions. Same-thread reentrant calls are unsupported.
   static thread_local std::vector<double> work;
   resize_work(work,required_size);
   double *ut=work.data();

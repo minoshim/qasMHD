@@ -10,7 +10,7 @@ class RMI2D : public MHD2D{
 public:
   RMI2D(int* argc, char*** argv, int mnp) : MHD2D(argc,argv,mnp) {}
   void init_();			// Set initial condition and inflow parameters
-  void exec_(int);		// Run with one inflow realization per time step
+  void exec_(int) override;	// Run with one inflow realization per time step
 
 protected:
   struct InflowParameters{

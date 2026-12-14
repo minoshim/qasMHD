@@ -1,6 +1,7 @@
 #ifndef _CLASS_MHD2D_
 #define _CLASS_MHD2D_
 
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -8,6 +9,7 @@
 #include <vector>
 
 #include "mhd_class.hpp"
+#include "mhd2d_io.hpp"
 #include "mympi_class.hpp"
 #include "mymacros.hpp"
 
@@ -35,7 +37,7 @@ public:
   virtual void setdt(int);	// Set time step dt
   void paras();			// Set parameters
   void init_();			// Set initial condition
-  void exec_(int);		// Run simulation
+  virtual void exec_(int);	// Run simulation
   MHD2D(int*, char***, int);	// Constructor
   virtual ~MHD2D();		// Destructor
   double getdt()		// Get dt
@@ -84,13 +86,47 @@ protected:
   virtual void bound(double *val[], int nm,
 	     const int stxs[], const int dnxs[], const int stys[], const int dnys[]); // Set boundary condition
   virtual void ideal(double);	// ideal MHD solver
+  virtual void dissipation_subcycles(double) {}  // After the ideal step in dissipative MHD
   virtual void dout_(int);	// Output data
+  virtual double max_wave_speed(); // Rank-local maximum speed for the CFL time step
+  template<bool Gravity, class FastSpeed>
+  double max_wave_speed_impl(FastSpeed fast_speed);
   int bkup_(int flg);         // Load (0) or save (1); collect status across ranks
   void initialize_dt();      // Initialize output intervals for a new calculation
   void prepare_run(int flg);  // Load and validate a restart, or initialize a new run
   void check_time_parameters() const;
   void check_step() const;
   void check_restart_state() const;
+
+private:
+  template<bool Gravity>
+  void ideal_impl(double dt);
 };
+
+template<bool Gravity, class FastSpeed>
+double MHD2D::max_wave_speed_impl(FastSpeed fast_speed)
+{
+  double vmax=1.0;
+  for (int j=yoff;j<ny-yoff;j++){
+    for (int i=xoff;i<nx-xoff;i++){
+      const int ss=nx*j+i;
+      cx[ss]=0.5*(bx[ss]+bx[ss+stxs[4]]);
+      cy[ss]=0.5*(by[ss]+by[ss+nx*stys[5]]);
+      if constexpr (Gravity){
+        MHD::prmtv_gravity(ss);
+        if (!std::isfinite(ro[ss]) || ro[ss] <= 0.0 ||
+            !std::isfinite(pr[ss]) || pr[ss] <= 0.0){
+          mpi2d_io::abort_run("Gravity requires finite, positive density and pressure in setdt().");
+        }
+      } else{
+        MHD::prmtv(ss);
+      }
+      const double speed=std::sqrt(vx[ss]*vx[ss]+vy[ss]*vy[ss])+fast_speed(ss);
+      if (!std::isfinite(speed)) mpi2d_io::abort_run("Nonfinite wave speed in setdt().");
+      if (speed > vmax) vmax=speed;
+    }
+  }
+  return vmax;
+}
 
 #endif

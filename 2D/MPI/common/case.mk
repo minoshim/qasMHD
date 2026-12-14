@@ -35,7 +35,7 @@ ifeq ($(DISSIPATION),1)
 COMMON_NAMES += dmhd2d_class dmhd2d_solve
 endif
 ifeq ($(GRAVITY),1)
-COMMON_NAMES += gmhd2d_class gmhd2d_solve
+COMMON_NAMES += gmhd2d_class
 endif
 
 CASE_OBJS := $(addprefix $(OBJDIR)/case_,$(CASE_SRCS:.cpp=.o))

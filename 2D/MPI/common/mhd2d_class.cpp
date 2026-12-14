@@ -1,7 +1,7 @@
 #include "mhd2d_class.hpp"
 #include "mhd2d_io.hpp"
 
-#include <cmath>
+#include <cerrno>
 #include <iomanip>
 #include <limits>
 #include <sstream>
@@ -42,29 +42,20 @@ void MHD2D::bound(double *val[], int nm, const int stxs[], const int dnxs[], con
   }
 }
 
+double MHD2D::max_wave_speed()
+{
+  const auto fast_speed=[this](int ss){ return vfast(ss); };
+  return phi_g ? max_wave_speed_impl<true>(fast_speed) : max_wave_speed_impl<false>(fast_speed);
+}
+
 void MHD2D::setdt(int flg)
 {
   // Set time step to meet CFL, if flg is set
   if (flg){
-    double vtmp=0.0,vmax=1.0;
-    for (int j=yoff;j<ny-yoff;j++){
-      for (int i=xoff;i<nx-xoff;i++){
-	int ss=nx*j+i;
-	cx[ss]=0.5*(bx[ss]+bx[nx*j+(i+stxs[4])]);
-	cy[ss]=0.5*(by[ss]+by[nx*(j+stys[5])+i]);
-	prmtv(ss);
-	vtmp=sqrt(vx[ss]*vx[ss]+vy[ss]*vy[ss])+vfast(ss);
-	if (!std::isfinite(vtmp)) abort_run("Nonfinite wave speed in setdt().");
-	if (vtmp > vmax) vmax=vtmp;
-      }
-    }
-
-    // MPI Allreduce
-    double vmax_a;
-    check_mpi(MPI_Allreduce(&vmax,&vmax_a,1,MPI_DOUBLE,MPI_MAX,MPI_COMM_WORLD),
+    const double local_vmax=max_wave_speed();
+    double vmax;
+    check_mpi(MPI_Allreduce(&local_vmax,&vmax,1,MPI_DOUBLE,MPI_MAX,MPI_COMM_WORLD),
               "Wave-speed reduction failed.");
-    vmax=vmax_a;
-
     dt=cfl*dr/vmax;
   }
   initialize_dt();
@@ -94,6 +85,7 @@ void MHD2D::exec_(int flg)
 
     bound(val,nm,stxs,dnxs,stys,dnys);
     ideal(dt_step);
+    dissipation_subcycles(dt_step);
 
     setdt(flg*(n % 2 == 0));
     
@@ -180,6 +172,19 @@ try
   close_output(outfil,path);
   if (msg){
     printf("Output data at t=%.4f (%d iterations).\n",tim,n);
+  }
+
+  if (n == 0 && phi_g != nullptr){
+    std::ostringstream potential_name;
+    potential_name << "g_potential_" << std::setfill('0') << std::setw(5) << mpi_rank << ".dat";
+    const std::string potential_path=output_path(fildir,potential_name.str());
+    conv_d2f(fval.data(),phi_g,nd);
+    std::FILE *potential_file=open_output(potential_path,"wb");
+    errno=0;
+    if (std::fwrite(fval.data(),sizeof(float),output_size,potential_file) != output_size){
+      output_error("fwrite",potential_path);
+    }
+    close_output(potential_file,potential_path);
   }
 } catch (...){
   abort_run("Exception while constructing output paths or allocating output buffers.");
