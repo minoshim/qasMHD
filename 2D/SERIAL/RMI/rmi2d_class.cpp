@@ -6,10 +6,10 @@
 void RMI2D::exec_(int flg)
 {
   // Run simulation.
-  // If flg=0, use full fixed steps, including the last step.
+  // If flg=0, dt unchanged and output @ constant step
   // If flg=1, dt changed and output @ constant time
 
-  initialize_dt(flg != 0);
+  initialize_dt();
   if (n == 0) dout_(0);
 
   clock_t stim=clock();
@@ -22,7 +22,7 @@ void RMI2D::exec_(int flg)
     if (flg){
       tim=last_step ? tmax : tim+dt_step;
     } else{
-      tim=(nrec && n == nmax) ? tmax : n*dt;
+      tim=(n == nmax) ? tmax : n*dt;
     }
 
     // Refresh once per time step; ideal() reuses the inflow at every RK stage.
@@ -31,7 +31,7 @@ void RMI2D::exec_(int flg)
 
     setdt(flg*(n % 2 == 0));
 
-    if (flg ? (tim >= trec) : (n >= fixed_output_step(cnt+1))){
+    if (flg ? (tim >= trec) : ((n % nrec) == 0)){
       cnt++;
       trec=(cnt+1)*dtrec;
       dout_(1);
