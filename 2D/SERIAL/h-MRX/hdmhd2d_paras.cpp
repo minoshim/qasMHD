@@ -10,7 +10,7 @@ void HDMHD2D::paras()
   // Physical domain bounds (xmin, xmax, ymin, ymax), excluding ghost cells.
   // Coordinates use the default half-cell shifts (0.5, 0.5).
   setup_grid(xmin_value,xmax_value,ymin_value,ymax_value);
-  
+
   // Boundary condition flag for ro,mx,my,mz,bx,by,bz,en
   // 0: periodic, +1: Neumann, -1: Dirichlet, +2: Open, -2: Zero fixed
   dnxs[0]=+0;			// ro

@@ -7,7 +7,7 @@ void HMHD2D::paras()
   // Shifts 0.0, 0.0 preserve this case's original coordinate convention.
   // setup_grid(0.0,2.0*M_PI,0.0,2.0*M_PI,0.0,0.0);
   setup_grid(0.0,1.0,0.0,1.0,0.0,0.0);
-  
+
   // Boundary condition flag for ro,mx,my,mz,bx,by,bz,en
   // 0: periodic, +1: Neumann, -1: Dirichlet, +2: Open, -2: Zero fixed
   dnxs[0]=+0;			// ro

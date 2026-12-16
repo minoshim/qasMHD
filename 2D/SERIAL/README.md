@@ -4,7 +4,7 @@ Serial codes for the following two-dimensional problems are available:
 
 - `KHI`... Kelvin-Helmholtz instability[^1][^2];
 - `MRX`... Magnetic reconnection[^3];
-- [h-MRX](h-MRX/README.md) ... Hall magnetic reconnection with localized viscosity and resistivity;
+- [h-MRX](h-MRX/README.md) ... Hall magnetic reconnection with viscosity and resistivity
 - `OTvortex` ... Orszag-Tang vortex problem[^1][^3];
 - [h-OTvortex](h-OTvortex/README.md) ... Orszag-Tang vortex with the Hall term;
 - `RMI` ... Richtmyer-Meshkov instability[^1][^2];

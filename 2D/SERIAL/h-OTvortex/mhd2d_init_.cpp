@@ -18,9 +18,7 @@ void MHD2D::init_()
       cx[ss]=bx[ss];
       cy[ss]=by[ss];
 
-      // In 2D, cell center Bz is identical to cell edge Bz.
-      // Thus cz is not explicitly initialized here.
-      // They should be defined in constructer (see mhd2d_class.cpp).
+      // The MHD2D constructor sets cz=bz.
       cnsvt(ss);
     }
   }
@@ -28,4 +26,3 @@ void MHD2D::init_()
   // Boundary condition
   bound(val,nm,stxs,dnxs,stys,dnys);
 }
-

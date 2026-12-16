@@ -1,5 +1,6 @@
 #include "dmhd2d_class.hpp"
 
+#include <ctime>
 #include <random>
 #include <vector>
 
@@ -19,29 +20,32 @@ void DMHD2D::init_()
   const double b0=1.0;		// Mag field @ lobe
   const double b1=0.05;		// Mag field perturbation by Zenitani
   const double bg=0.0;		// Guide mag field along Z
-  const double dv=0.01;		// Random noize perturbation to Vy (avaiable when RANDOM=1)
   const double para[2]={0,lambda};
 
-  std::vector<double> dvy(nx);
+  std::vector<double> dvy;
+  resize_work(dvy,nx);
 #if (RANDOM)
-  // Use a fixed seed (e.g. 10) for reproducible perturbations.
-  unsigned seed=(unsigned)time(NULL);
+  const double dv=0.01;		// Random perturbation to Vy
+  // For reproducible runs, replace std::time(nullptr) with a fixed seed.
+  unsigned seed=0;
+  seed=static_cast<unsigned>(std::time(nullptr));
   std::mt19937 engine(seed);
 #endif
+
   for (i=0;i<nx;i++){
     dvy[i]=0.0;
 #if (RANDOM)
     double dvpara[2]={0,dv};
     dvy[i]+=rand_noise_mt(dvpara,engine); // Multiple mode perturbation
-#endif    
+#endif
   }
-  
+
   for (j=0;j<ny;j++){
     double ym=y[j]-0.5*dy;
     for (i=0;i<nx;i++){
       int ss=nx*j+i;
       double xm=x[i]-0.5*dx;
-      
+
       // ro[ss]=(ro0-ro1)*harris_density(y[j],para)+ro1;
       ro[ss]=ro0*harris_density(y[j],para)+ro1;
 
@@ -56,9 +60,7 @@ void DMHD2D::init_()
       bz[ss]=bg;
       cx[ss]=bx[ss];
       cy[ss]=by[ss];
-      // In 2D, cell center Bz is identical to cell edge Bz.
-      // Thus cz is not explicitly initialized here.
-      // They should be defined in constructer (see mhd2d_class.cpp).
+      // The MHD2D constructor sets cz=bz.
 
       pr[ss]=0.5*((1.0+beta)*(b0*b0+bg*bg)-(cx[ss]*cx[ss]+cy[ss]*cy[ss]+cz[ss]*cz[ss]));
 
@@ -71,7 +73,7 @@ void DMHD2D::init_()
       cnsvt(ss);
     }
   }
-  
+
   // Boundary condition
   bound(val,nm,stxs,dnxs,stys,dnys);
 
@@ -94,7 +96,7 @@ double DMHD2D::setdc()
   for (int j=0;j<ny;j++){
     for (int i=0;i<nx;i++){
       int ss=nx*j+i;
-      
+
       const double profile=1.0; // Uniform dissipation
       // const double r=sqrt(x[i]*x[i]+y[j]*y[j]);
       // const double profile=exp(-r/lambda); // Localized dissipation
