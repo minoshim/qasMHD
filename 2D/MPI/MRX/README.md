@@ -5,11 +5,15 @@ The initial condition is the Harris equilibrium, *(&rho;,v<sub>x</sub>,v<sub>y</
 The pressure is determined from the pressure balance *(P+B<sup>2</sup>/2=const)* and the plasma beta at the upstream region *(|y|>>&lambda;)* is 0.2.<br>
 The reconnection is triggered by adding a magnetic perturbation around the center.
 
-In MHD simualtions, the evolution of magnetic reconnection strongly depends on the resistivity model, which is given phenomenologically.<br>
-Uniform resistivity leads to elongated current sheet and slow reconnection (Sweet-Paker model), while localized resistivity causes fast Petscheck-type reconnection.<br>
-Following example is the out-of-plane current with localized resistivity (*&propto;exp(-(x<sup>2</sup>+y<sup>2</sup>)/&lambda;)*, defined in `dmhd2d_init_.cpp`), showing Petscheck-like bifurcated structure.
+### Out-of-plane current
 
-![MRX](../../imgs/MRX/Figure_1.png)
+The resistivity profile influences the shape of the current sheet. Uniform resistivity tends to produce an elongated Sweet–Parker sheet. Here, both the kinematic viscosity and the resistivity decrease as exp(−r/λ), where r = √(x² + y²), as set in `dmhd2d_init_.cpp`.
+
+At `t=90`, the colors show the out-of-plane current density `jz` calculated from the CT face fields. White lines trace the in-plane magnetic field. The right half of the domain shows the two branches of a Petschek-like current sheet.
+
+![Out-of-plane current density and magnetic field lines at t = 90](../../imgs/MRX/Figure_1.png)
+
+This figure comes from the [SERIAL run](../../SERIAL/MRX/README.md#out-of-plane-current). To reproduce its final time, set `N_OUT=18` and keep `DTREC=5` in `mymacros.hpp`. Run with eight MPI ranks for the default 8 × 1 decomposition, merge the results, and select index `18` in `batch.py`. The same plotting commands apply to the merged data.
 
 ### Code organization
 
@@ -19,7 +23,7 @@ Run `make` in this directory; it compiles shared sources with the local `mymacro
 
 Random velocity perturbations use `rand_noise_mt()` with a common base seed and the X rank coordinate; ranks sharing an X subdomain use the same sequence across Y. The temporary `dvy` array is a checked `std::vector`. See [the MPI guide](../README.md) for fixed-seed runs and reproducibility limits.
 
-The diffusion substep safety coefficient is 6, matching SERIAL. Each substep advances the ideal, viscous and resistive fluxes in the same Runge–Kutta stages.
+The diffusion limit uses the global maximum dissipation coefficient and a safety factor of 6. Each Runge–Kutta stage advances the ideal, viscous, and resistive fluxes together.
 
 ## License
 
