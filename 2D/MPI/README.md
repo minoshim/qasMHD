@@ -41,7 +41,7 @@ Random sequences differ from the legacy generator. Reproducibility requires the 
 
 ### Hall MHD
 
-Set the ion inertial length `di` in `hmhd2d_paras.cpp` (h-OTvortex) or `hdmhd2d_paras.cpp` (h-MRX). Each rank needs at least four physical cells along each axis. A global maximum determines the common Hall substep count. Hall substeps precede the MHD update, which includes viscous and resistive fluxes in h-MRX.
+Set the ion inertial length `di` in `hmhd2d_paras.cpp`. Each rank needs at least four physical cells along each axis. A global maximum determines the common Hall substep count. Hall substeps precede the MHD update, which includes viscous and resistive fluxes in h-MRX.
 
 Both cases use the following settings in `mymacros.hpp`.
 

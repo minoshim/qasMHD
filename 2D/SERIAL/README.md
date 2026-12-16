@@ -47,7 +47,7 @@ KHI, MRX, h-MRX, RMI, and RTI use `rand_noise_mt()` with `std::mt19937` when ran
 
 ### Hall pressure update
 
-For a Hall-MHD case, set `HALL := 1` in the case Makefile. Set the ion inertial length `di` in the case's `hmhd2d_paras.cpp` (h-OTvortex) or `hdmhd2d_paras.cpp` (h-MRX) and rebuild. The default `di=0.0` skips Hall subcycling. A nonzero value enables Hall substeps before each ideal MHD step.
+For a Hall-MHD case, set `HALL := 1` in the case Makefile. Set the ion inertial length `di` in the case's `hmhd2d_paras.cpp` and rebuild. The default `di=0.0` skips Hall subcycling. A nonzero value enables Hall substeps before each ideal MHD step.
 
 Set `HALLP` in the case's `mymacros.hpp` and rebuild. Density and momentum stay fixed during each Hall substep. The solver saves the gas pressure at the start of the substep and uses the updated cell-centered magnetic field after the final Runge–Kutta stage.
 

@@ -12,7 +12,7 @@ public:
   HDMHD2D(int *argc, char ***argv, int mnp, bool use_viscosity=true, bool use_resistivity=true)
     : MHD2D(argc,argv,mnp), HMHD2D(argc,argv,mnp),
       DMHD2D(argc,argv,mnp,use_viscosity,use_resistivity) {}
-  void paras();                 // Case-specific grid, boundaries and Hall parameters
+  using HMHD2D::paras;          // Case-specific grid, boundaries and Hall parameters
   using DMHD2D::init_;          // Also initializes the dissipation coefficients
 };
 

@@ -1,6 +1,6 @@
-#include "hdmhd2d_class.hpp"
+#include "hmhd2d_class.hpp"
 
-void HDMHD2D::paras()
+void HMHD2D::paras()
 {
   // Simulation parameters
   const double xmin_value=-32.0;
