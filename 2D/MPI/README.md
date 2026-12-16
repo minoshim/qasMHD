@@ -5,6 +5,8 @@ MPI parallel codes for the following two-dimensional problems are available:
 - `KHI`... Kelvin-Helmholtz instability[^1][^2];
 - `MRX`... Magnetic reconnection[^3];
 - `OTvortex` ... Orszag-Tang vortex problem[^1][^3];
+- [h-MRX](h-MRX/README.md) ... Hall magnetic reconnection with viscosity and resistivity
+- [h-OTvortex](h-OTvortex/README.md) ... Orszag-Tang vortex with Hall drift
 - `RMI` ... Richtmyer-Meshkov instability[^1][^2];
 - `RTI` ... Rayleigh-Taylor instability;
 - `blast` ... blast wave propagation problem[^1][^3];
@@ -12,28 +14,42 @@ MPI parallel codes for the following two-dimensional problems are available:
 
 ### Project structure
 
-- `common/` contains the shared MPI `MHD2D`, dissipative `DMHD2D`, and gravity-aware `GMHD2D` classes and solvers, plus the build rules in `common/case.mk`.
+- `common/` contains the shared MPI `MHD2D`, Hall-MHD `HMHD2D`, dissipative `DMHD2D`, combined Hall and dissipative `HDMHD2D`, and gravity-aware `GMHD2D` classes and solvers, plus the build rules in `common/case.mk`.
 - Each problem directory retains its driver (`main.cpp`), initial conditions, parameters, macros, and a small `Makefile`.
 - RMI uses the local derived `RMI2D` class for its inflow boundary, as in SERIAL. RTI uses the shared `GMHD2D`; its initial state and hydrostatic energy boundary corrections are in `RTI/gmhd2d_init_.cpp`.
 - The existing `merge.out`, `batch.py`, and `python/` links remain in each problem directory.
 
 The sources in this directory's `common/` are compiled separately for each problem, using that problem's `mymacros.hpp`. They are not a precompiled class library. The repository-level `common/` and `mpi/` supply the numerical kernels and MPI routines in `libqasmhd.a` and `libmympi.a`.
 
-MRX selects the dissipative sources with `DISSIPATION = 1`; RTI selects the gravity sources with `GRAVITY := 1`, as in SERIAL. RMI lists its derived class and initialization sources in `CASE_SRCS`, alongside the shared MHD implementation.
+MRX and h-MRX select the dissipative sources with `DISSIPATION := 1`. Both Hall cases set `HALL := 1`. RTI selects the gravity sources with `GRAVITY := 1`. RMI lists its derived class and initialization sources in `CASE_SRCS`, alongside the shared MHD implementation.
 
 ### Configuring a problem
 
-- Edit `mhd2d_init_.cpp` for initial conditions, `dmhd2d_init_.cpp` for MRX (also defines `setdc()`), `rmi2d_init_.cpp` for RMI (also sets inflow parameters), or `gmhd2d_init_.cpp` for RTI (also defines the hydrostatic energy correction in `bound()`).
-- Edit `mhd2d_paras.cpp` for the domain and boundary conditions. `setup_grid(xmin, xmax, ymin, ymax)` takes **global** physical domain bounds excluding ghost cells; it sets local coordinates, mesh spacings, and the initial timestep using the existing MPI decomposition. Optional `xshift, yshift` arguments specify offsets in cell widths: both default to `0.5`; OTvortex uses `0.0, 0.0`.
+- Edit `mhd2d_init_.cpp` for initial conditions, `dmhd2d_init_.cpp` for MRX and h-MRX (also defines `setdc()`), `rmi2d_init_.cpp` for RMI (also sets inflow parameters), or `gmhd2d_init_.cpp` for RTI (also defines the hydrostatic energy correction in `bound()`).
+- Edit the case's `*_paras.cpp` for the domain and boundary conditions. `setup_grid(xmin, xmax, ymin, ymax)` takes **global** physical domain bounds excluding ghost cells and sets local coordinates, mesh spacings, and the initial timestep. The optional coordinate shifts default to half a cell. OTvortex and h-OTvortex use `0.0, 0.0`.
 - The output directory defaults to `./dat/`. To change it, assign `fildir` in `paras()` and create the directory before running.
 - Edit `mymacros.hpp` for global mesh size, MPI process counts, output intervals, CFL, and solver choices. `RMN` (0–3), `ODR` (1–4), `R_K` (1–3), and positive `MNP_X/Y` are checked by `static_assert` in the shared class header. `CTW` controls multidimensional CT upwinding[^3]. Uneven MPI partitions are supported; the process counts need not divide the corresponding global mesh sizes exactly.
 - For second-order MUSCL reconstruction (`ODR=2`), set `MUSCL_LIMITER` in `mymacros.hpp` (e.g., `4` for Smooth Koren, default `0` for Minmod). See the [limiter settings and comparison plot](../../README.md#muscl-limiter-selection).
 
-RMI refreshes inflow density once per time step and keeps it through all RK stages, only at the global upper Y boundary. RTI now follows SERIAL's gravity treatment: primitive conversion does not modify stored energy, and gravity sources use the density at the start of each RK stage. Its hydrostatic energy boundary correction assumes density, velocity, and magnetic field are extended unchanged from the interior; it only applies to the actual conserved state at global Y boundaries. MRX uses the same diffusion substep safety coefficient of 6 as SERIAL and advances the ideal and dissipative fluxes together in each Runge–Kutta stage.
+RMI refreshes inflow density once per time step and keeps it through all RK stages, only at the global upper Y boundary. RTI now follows SERIAL's gravity treatment: primitive conversion does not modify stored energy, and gravity sources use the density at the start of each RK stage. Its hydrostatic energy boundary correction assumes density, velocity, and magnetic field are extended unchanged from the interior; it only applies to the actual conserved state at global Y boundaries.
 
-KHI, MRX, RMI, and RTI use `rand_noise_mt()` with `std::mt19937`. Rank 0 broadcasts an unsigned time-based base seed. For reproducible runs, replace `std::time(nullptr)` in the case's initial-condition source with a fixed value such as `10u`, then rebuild. KHI/MRX/RTI seed each generator with `std::seed_seq{seed, mpi_ranx}`, so ranks sharing an X subdomain use identical sequences regardless of their Y coordinate. RMI uses `std::seed_seq{seed, mpi_rank}` for rank-local density noise, and broadcasts interface phases generated on rank 0. RMI retains its per-instance generator across time steps; boundary calls within RK stages reuse the cached inflow density. Its generator state is not checkpointed.
+In MRX and h-MRX, `setdt(1)` limits the MHD timestep using the global maximum dissipation coefficient and a safety factor of 6. Each Runge–Kutta stage advances the ideal, viscous, and resistive fluxes together.
+
+KHI, MRX, h-MRX, RMI, and RTI use `rand_noise_mt()` with `std::mt19937` for random perturbations. Rank 0 broadcasts an unsigned time-based base seed. For reproducible runs, replace `std::time(nullptr)` in the case's initial-condition source with a fixed value such as `10u`, then rebuild. KHI/MRX/h-MRX/RTI seed each generator with `std::seed_seq{seed, mpi_ranx}`, so ranks sharing an X subdomain use identical sequences regardless of their Y coordinate. RMI uses `std::seed_seq{seed, mpi_rank}` for rank-local density noise, and broadcasts interface phases generated on rank 0. RMI retains its per-instance generator across time steps. Boundary calls within RK stages reuse the cached inflow density. Its generator state is not checkpointed.
 
 Random sequences differ from the legacy generator. Reproducibility requires the same base seed, mesh, decomposition, and execution/call history; changing the MPI layout does not preserve the same global random field. Initial perturbation arrays use `std::vector`, with allocation failures stopping all ranks.
+
+### Hall MHD
+
+Set the ion inertial length `di` in `hmhd2d_paras.cpp` (h-OTvortex) or `hdmhd2d_paras.cpp` (h-MRX). Each rank needs at least four physical cells along each axis. A global maximum determines the common Hall substep count. Hall substeps precede the MHD update, which includes viscous and resistive fluxes in h-MRX.
+
+Both cases use the following settings in `mymacros.hpp`.
+
+- `HALLP=1` holds gas pressure fixed during each Hall substep at the cost of total-energy conservation. With `HALLP=0`, only cells with nonpositive pressure after the final Hall RK stage recover their previous pressure.
+- `HDCOEF=0.0` disables [Hall hyperdiffusion](../SERIAL/README.md#hall-hyperdiffusion).
+- `D_ELE=1.0` sets the artificial electron inertial length to `min(dx,dy)`. Set both `di` and `D_ELE` to zero to disable Hall drift and electric-field filtering.
+
+The [electric-field correction](../SERIAL/README.md#artificial-electron-inertia) runs at every Hall and MHD RK stage. Each rank uses one OpenMP thread for the three distributed conjugate-gradient solves in a fixed order. Each iteration exchanges ghost values and sums inner products over all ranks. The summation order can change with the MPI layout, so small floating-point differences are expected.
 
 ### How to run the simulation
 
