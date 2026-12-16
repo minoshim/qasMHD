@@ -1,5 +1,8 @@
 #include "mhd2d_class.hpp"
 
+#include <cstddef>
+#include <vector>
+
 template<bool Gravity, bool Dissipation>
 void MHD2D::ideal_impl(double dt)
 {
@@ -380,6 +383,9 @@ void MHD2D::ideal_impl(double dt)
         else if (eta == nullptr) add_dissipative_fluxes<true,false>(fx,fy,ez,ul);
         else add_dissipative_fluxes<true,true>(fx,fy,ez,ul);
       }
+
+      // Correct the combined induction and energy fluxes in Hall MHD.
+      crcte(fx+6,fy+6,fx+7,fy+7,ez,nm,ul);
 
       /* Update variables at cell center */
 #ifdef _OPENMP

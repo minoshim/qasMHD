@@ -2,15 +2,19 @@
 #include "mhd2d_io.hpp"
 
 #include <cerrno>
+#include <cmath>
+#include <cstddef>
+#include <cstdio>
 #include <iomanip>
-#include <limits>
 #include <sstream>
+#include <string>
+#include <vector>
 
 #ifndef MUSCL_LIMITER
 #define MUSCL_LIMITER (0)
 #endif
 
-using namespace mpi2d_io;
+using namespace mhd2d_io;
 
 void MHD2D::setup_grid(double xmin_value, double xmax_value,
                        double ymin_value, double ymax_value,
@@ -23,7 +27,7 @@ void MHD2D::setup_grid(double xmin_value, double xmax_value,
   dx=(xmax-xmin)/XMESH;
   dy=(ymax-ymin)/YMESH;
   dr=min(dx,dy);
-  dt=cfl*dr; // Recalculated by setdt() after initialization.
+  dt=cfl*dr; // Recalculated later by setdt().
   int isum=0,jsum=0;
   for (int m=0;m<mpi_ranx;m++) isum+=(XMESH+m)/mpi_numx;
   for (int m=0;m<mpi_rany;m++) jsum+=(YMESH+m)/mpi_numy;
@@ -85,6 +89,7 @@ void MHD2D::exec_(int flg)
     }
 
     bound(val,nm,stxs,dnxs,stys,dnys);
+    hall_subcycles(dt_step);
     ideal(dt_step);
 
     setdt(flg*(n % 2 == 0));
@@ -105,59 +110,60 @@ void MHD2D::exec_(int flg)
 void MHD2D::dout_(int msg)
 try
 {
-  // Retain the MPI single-precision output format used by merge.out.
+  // Output data
   const std::size_t output_size=static_cast<std::size_t>(nd);
-  std::vector<float> fval(output_size);
-  if (n == 0){
-    if (mpi_rank == 0){
-      std::string path=output_path(fildir,"params.dat");
-      std::FILE *outfil=open_output(path,"w");
-      if (std::fprintf(outfil,"%f\n",gam) < 0) output_error("fprintf",path);
-      close_output(outfil,path);
+  std::vector<float> fval(output_size); // Single-precision output for merge.out
+  if (n == 0 && mpi_rank == 0){
+    std::string path=output_path(fildir,"params.dat");
+    std::FILE *outfil=open_output(path,"w");
+    if (std::fprintf(outfil,"%f\n",gam) < 0) output_error("fprintf",path);
+    close_output(outfil,path);
 
-      path=output_path(fildir,"offsets.dat");
-      outfil=open_output(path,"w");
-      if (std::fprintf(outfil,"%d %d\n",xoff,yoff) < 0) output_error("fprintf",path);
-      close_output(outfil,path);
+    path=output_path(fildir,"offsets.dat");
+    outfil=open_output(path,"w");
+    if (std::fprintf(outfil,"%d %d\n",xoff,yoff) < 0) output_error("fprintf",path);
+    close_output(outfil,path);
 
-      path=output_path(fildir,"mpinum.dat");
-      outfil=open_output(path,"w");
-      if (std::fprintf(outfil,"%d %d\n",mpi_numx,mpi_numy) < 0) output_error("fprintf",path);
-      close_output(outfil,path);
+    path=output_path(fildir,"mpinum.dat");
+    outfil=open_output(path,"w");
+    if (std::fprintf(outfil,"%d %d\n",mpi_numx,mpi_numy) < 0) output_error("fprintf",path);
+    close_output(outfil,path);
 
-      path=output_path(fildir,"t.dat");
-      outfil=open_output(path,"w");
-      if (std::fprintf(outfil,"%f\n",tim) < 0) output_error("fprintf",path);
-      close_output(outfil,path);
-    }
-    if (mpi_rany == 0){
-      std::ostringstream filename;
-      filename << "x_" << std::setfill('0') << std::setw(5) << mpi_ranx << ".dat";
-      const std::string path=output_path(fildir,filename.str());
-      std::FILE *outfil=open_output(path,"w");
-      for (int i=0;i<nx;i++){
-        if (std::fprintf(outfil,"%.12f\n",x[i]) < 0) output_error("fprintf",path);
-      }
-      close_output(outfil,path);
-    }
-    if (mpi_ranx == 0){
-      std::ostringstream filename;
-      filename << "y_" << std::setfill('0') << std::setw(5) << mpi_rany << ".dat";
-      const std::string path=output_path(fildir,filename.str());
-      std::FILE *outfil=open_output(path,"w");
-      for (int i=0;i<ny;i++){
-        if (std::fprintf(outfil,"%.12f\n",y[i]) < 0) output_error("fprintf",path);
-      }
-      close_output(outfil,path);
-    }
-  } else{
-    if (mpi_rank == 0){
-      const std::string path=output_path(fildir,"t.dat");
-      std::FILE *outfil=open_output(path,"a");
-      if (std::fprintf(outfil,"%f\n",tim) < 0) output_error("fprintf",path);
-      close_output(outfil,path);
-    }
+    path=output_path(fildir,"t.dat");
+    outfil=open_output(path,"w");
+    if (std::fprintf(outfil,"%f\n",tim) < 0) output_error("fprintf",path);
+    close_output(outfil,path);
   }
+
+  if (n == 0 && mpi_rany == 0){
+    std::ostringstream filename;
+    filename << "x_" << std::setfill('0') << std::setw(5) << mpi_ranx << ".dat";
+    const std::string path=output_path(fildir,filename.str());
+    std::FILE *outfil=open_output(path,"w");
+    for (int i=0;i<nx;i++){
+      if (std::fprintf(outfil,"%.12f\n",x[i]) < 0) output_error("fprintf",path);
+    }
+    close_output(outfil,path);
+  }
+
+  if (n == 0 && mpi_ranx == 0){
+    std::ostringstream filename;
+    filename << "y_" << std::setfill('0') << std::setw(5) << mpi_rany << ".dat";
+    const std::string path=output_path(fildir,filename.str());
+    std::FILE *outfil=open_output(path,"w");
+    for (int i=0;i<ny;i++){
+      if (std::fprintf(outfil,"%.12f\n",y[i]) < 0) output_error("fprintf",path);
+    }
+    close_output(outfil,path);
+  }
+
+  if (n != 0 && mpi_rank == 0){
+    const std::string path=output_path(fildir,"t.dat");
+    std::FILE *outfil=open_output(path,"a");
+    if (std::fprintf(outfil,"%f\n",tim) < 0) output_error("fprintf",path);
+    close_output(outfil,path);
+  }
+
   std::ostringstream filename;
   filename << "outdat_" << std::setfill('0') << std::setw(5) << cnt
            << "_" << std::setw(5) << mpi_rank << ".dat";
