@@ -23,7 +23,7 @@ void MHD2D::ideal_impl(double dt)
   // Reuse the calling thread's storage; worker threads share the pointers below.
   // Resize only before entering OpenMP regions. Same-thread reentrant calls are unsupported.
   static thread_local std::vector<double> work;
-  if (work.size() != required_size) work.resize(required_size);
+  resize_work(work,required_size);
   double *ut=work.data();
   double *ul=ut+work_size;
   double *ur=ul+work_size;

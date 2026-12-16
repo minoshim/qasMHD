@@ -13,7 +13,7 @@
 #define MUSCL_LIMITER (0)
 #endif
 
-using namespace serial2d_io;
+using namespace mhd2d_io;
 
 void MHD2D::setup_grid(double xmin_value, double xmax_value,
                        double ymin_value, double ymax_value,

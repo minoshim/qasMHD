@@ -2,11 +2,15 @@
 #define _CLASS_MHD2D_
 
 #include <cmath>
+#include <cstddef>
 #include <string>
+#include <vector>
 
 #include "mhd_class.hpp"
 #include "mhd2d_io.hpp"
 #include "mymacros.hpp"
+
+namespace mhd2d_io = serial2d_io;
 
 static_assert(RMN >= 0 && RMN <= 3, "RMN must be between 0 and 3");
 static_assert(ODR >= 1 && ODR <= 4, "ODR must be between 1 and 4");
@@ -55,6 +59,14 @@ protected:
   void setup_grid(double xmin_value, double xmax_value,
                   double ymin_value, double ymax_value,
                   double xshift=0.5, double yshift=0.5);
+
+  template<class T>
+  void resize_work(std::vector<T>& work, std::size_t required_size)
+  {
+    if (work.size() == required_size) return;
+    work.resize(required_size);
+  }
+
   virtual void bound(double *val[], int nm,
 	     const int stxs[], const int dnxs[], const int stys[], const int dnys[]); // Set boundary condition
   virtual void hall_subcycles(double) {}         // Before the ideal step in Hall MHD
@@ -92,13 +104,13 @@ double MHD2D::max_wave_speed_impl(FastSpeed fast_speed)
         MHD::prmtv_gravity(ss);
         if (!std::isfinite(ro[ss]) || ro[ss] <= 0.0 ||
             !std::isfinite(pr[ss]) || pr[ss] <= 0.0){
-          serial2d_io::abort_run("Gravity requires finite, positive density and pressure in setdt().");
+          mhd2d_io::abort_run("Gravity requires finite, positive density and pressure in setdt().");
         }
       } else{
         MHD::prmtv(ss);
       }
       const double speed=std::sqrt(vx[ss]*vx[ss]+vy[ss]*vy[ss])+fast_speed(ss);
-      if (!std::isfinite(speed)) serial2d_io::abort_run("Nonfinite wave speed in setdt().");
+      if (!std::isfinite(speed)) mhd2d_io::abort_run("Nonfinite wave speed in setdt().");
       if (speed > vmax) vmax=speed;
     }
   }

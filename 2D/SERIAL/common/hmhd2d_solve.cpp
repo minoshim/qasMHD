@@ -54,8 +54,8 @@ void HMHD2D::hall_(double dt)
   static thread_local std::vector<double> work;
   static thread_local std::vector<HallTrace> traces;
   const std::size_t required_size=(de == 0.0 ? 11 : 14)*cells;
-  if (work.size() != required_size) work.resize(required_size);
-  if (traces.size() != 2*cells) traces.resize(2*cells);
+  resize_work(work,required_size);
+  resize_work(traces,2*cells);
   double *old=work.data();                  // Bx, By, Bz, E before RK stage 1
   double *hz_y=old+4*cells;
   double *fx_bz=hz_y+cells,*fx_en=fx_bz+cells,*fy_bz=fx_en+cells,*fy_en=fy_bz+cells;
@@ -66,7 +66,7 @@ void HMHD2D::hall_(double dt)
   // Density is frozen during a Hall substep, including the cells used in LF speeds.
   for (int ss=0;ss<nd;ss++){
     if (!(ro[ss] > 0.0) || !std::isfinite(ro[ss])){
-      serial2d_io::abort_run("Hall flux requires finite positive density, including ghost cells.");
+      mhd2d_io::abort_run("Hall flux requires finite positive density, including ghost cells.");
     }
   }
   for (int m=0;m<(HALLP ? 3 : 4);m++) cpy_array(old+m*cells,val[4+m],nd);
@@ -91,7 +91,7 @@ void HMHD2D::hall_(double dt)
 #endif
       for (int ss=0;ss<nd;ss++) prmtv(ss);
     }
-    
+
 #ifdef _OPENMP
 #pragma omp parallel for
 #endif
@@ -139,7 +139,6 @@ void HMHD2D::hall_(double dt)
         for (int j=first_j;j<last_j;j++){
           for (int i=first_i;i<last_i;i++){
             const int ss=nx*j+i;
-            // for (int m=0;m<7;m++){
             for (int m=1;m<6;m++){ // Reconstruction of ro and en is not required
               mhd_lr_single(state[m]+ss,normal,func_lr,&left[ss+normal].v[m],&right[ss].v[m]);
             }
@@ -204,9 +203,8 @@ void HMHD2D::hall_(double dt)
         }
       }
 
-      // crcte(fx_bz,fy_bz,fx_en,fy_en,ez,1,ez+cells);
       crcte(fx_bz,fy_bz,HALLP ? nullptr : fx_en,HALLP ? nullptr : fy_en,ez,1,ez+cells);
-      
+
       // Cell-centered Bz and total energy use face fluxes; both CT fields share Ez.
 #ifdef _OPENMP
 #pragma omp for nowait
@@ -262,11 +260,10 @@ void HMHD2D::hall_(double dt)
     // Re-calculation on ALL cells
     en[ss]=mhd_energy(ro[ss],vx[ss],vy[ss],vz[ss],cx[ss],cy[ss],cz[ss],pr[ss],gam);
 #else
-    // Re-calculation only on negative pressure cells
+    // Re-calculation only on cells with nonpositive pressure
     if (mhd_ieos(ro[ss],vx[ss],vy[ss],vz[ss],cx[ss],cy[ss],cz[ss],en[ss],gam) <= 0.0){
       en[ss]=mhd_energy(ro[ss],vx[ss],vy[ss],vz[ss],cx[ss],cy[ss],cz[ss],pr[ss],gam);
     }
 #endif
   }
-  
 }

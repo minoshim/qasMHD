@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 #include "mhd2d_class.hpp"
 
@@ -24,11 +25,11 @@ public:
   void paras();                 // Case-specific parameters, including di and de
   double haldt();               // Hall CFL step, given filled magnetic and density ghosts
   HMHD2D();
-  virtual ~HMHD2D() override;
+  virtual ~HMHD2D() override=default;
 
 protected:
   void hall_subcycles(double dt_step) override;
-  double *const hx,*const hy,*const hz; // Cell-centered Hall velocity
+  double *hx,*hy,*hz; // Cell-centered Hall velocity
   double di=0.0,de=0.0;         // Ion and artificial electron inertial lengths
   static constexpr int auto_electric_bc=999; // Outside the MHD boundary flag range
   int ednxs[3]={auto_electric_bc,auto_electric_bc,auto_electric_bc}; // Ex, Ey, Ez
@@ -44,6 +45,7 @@ protected:
   }
 
 private:
+  std::vector<double> hall_velocity; // Owns hx, hy and hz
   int electric_bc(int axis, int component) const;
   void report_electric_bc_error() const;
   void eorg2enew_cg(double *field, int stride, double *delta,

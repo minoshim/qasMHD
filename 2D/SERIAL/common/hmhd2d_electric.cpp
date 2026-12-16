@@ -3,7 +3,6 @@
 
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <vector>
 
 int HMHD2D::electric_bc(int axis, int component) const
@@ -41,33 +40,33 @@ int HMHD2D::electric_bc(int axis, int component) const
 
 void HMHD2D::report_electric_bc_error() const
 {
-#ifdef _OPENMP
-#pragma omp critical(hall_electric_bc_error)
-#endif
-  {
-    // Report all entries together so a case can be configured in one edit.
-    for (int axis=0;axis<2;axis++){
-      for (int c=0;c<3;c++){
-        const int flag=electric_bc(axis,c);
-        if (flag >= -1 && flag <= 1) continue;
-        std::fprintf(stderr,"%s boundary for E%c along %c. Set edn%cs[%d] to 0, +1 or -1 in the case's paras().\n",
-                     flag == auto_electric_bc ? "Ambiguous" : "Invalid electric",
-                     "xyz"[c],"xy"[axis],"xy"[axis],c);
-      }
+  // Report all entries together so a case can be configured in one edit.
+  for (int axis=0;axis<2;axis++){
+    for (int c=0;c<3;c++){
+      const int flag=electric_bc(axis,c);
+      if (flag >= -1 && flag <= 1) continue;
+      std::fprintf(stderr,"%s boundary for E%c along %c. Set edn%cs[%d] to 0, +1 or -1 in the case's paras().\n",
+                   flag == auto_electric_bc ? "Ambiguous" : "Invalid electric",
+                   "xyz"[c],"xy"[axis],"xy"[axis],c);
     }
-    std::exit(EXIT_FAILURE);
   }
+  mhd2d_io::abort_run("Invalid Hall electric-field boundary conditions.");
 }
 
 void HMHD2D::crcte(double *fx_bz, double *fy_bz, double *fx_en, double *fy_en,
                    double *ez, int stride, double *delta)
 {
   if (de == 0.0) return;
-  if (!std::isfinite(de) || de < 0.0) serial2d_io::abort_run("Invalid electron inertial length in crcte().");
+  if (!std::isfinite(de) || de < 0.0) mhd2d_io::abort_run("Invalid electron inertial length in crcte().");
   double *delta_fx=delta,*delta_fy=delta_fx+nd,*delta_ez=delta_fy+nd;
   const auto correct=[&](int component, double *field, int step, double *increment){
     const int dnx=electric_bc(0,component),dny=electric_bc(1,component);
-    if (dnx < -1 || dnx > 1 || dny < -1 || dny > 1) report_electric_bc_error();
+    if (dnx < -1 || dnx > 1 || dny < -1 || dny > 1){
+#ifdef _OPENMP
+#pragma omp critical(hall_electric_bc_error)
+#endif
+      { report_electric_bc_error(); }
+    }
     // Ex is on y-faces, Ey on x-faces, and Ez at corners.
     eorg2enew_cg(field,step,increment,component != 0,component != 1,dnx,dny);
   };
@@ -91,7 +90,7 @@ void HMHD2D::crcte(double *fx_bz, double *fy_bz, double *fx_en, double *fy_en,
   }
 
   if (fx_en == nullptr && fy_en == nullptr) return;
-  
+
   // Add (delta E x B) at each face. Interpolate the same corner increment used by CT.
   const auto func_bc=fcen[ODR-1];
 #ifdef _OPENMP
@@ -121,21 +120,24 @@ void HMHD2D::eorg2enew_cg(double *field, int stride, double *delta,
 {
   // (1 - de^2 Laplacian) Enew = Eorg, with the same unit reference density as HMHD1D.
   const int right=nx-xoff,top=ny-yoff;
+  // Only staggered endpoints at physical walls need a prescribed value or weight.
+  const int xl=stx ? dnx : 0,xr=xl;
+  const int yb=sty ? dny : 0,yt=yb;
   const auto bound_electric=[&](double *f){
-    if (stx && dnx == -1)
-      for (int j=yoff;j<top+sty;j++) f[nx*j+xoff]=f[nx*j+right]=0.0;
-    if (sty && dny == -1)
-      for (int i=xoff;i<right+stx;i++) f[nx*yoff+i]=f[nx*top+i]=0.0;
+    if (xl == -1) for (int j=yoff;j<top+sty;j++) f[nx*j+xoff]=0.0;
+    if (xr == -1) for (int j=yoff;j<top+sty;j++) f[nx*j+right]=0.0;
+    if (yb == -1) for (int i=xoff;i<right+stx;i++) f[nx*yoff+i]=0.0;
+    if (yt == -1) for (int i=xoff;i<right+stx;i++) f[nx*top+i]=0.0;
     bc2d(f,nx,ny,xoff,yoff,stx,dnx,sty,dny);
   };
 
   // Keep one copy of each periodic endpoint and omit prescribed Dirichlet values.
   // Each staggered Neumann endpoint carries half weight (one quarter at a corner).
-  const int ib=xoff+(stx && dnx == -1),ie=right+(stx && dnx == 1);
-  const int jb=yoff+(sty && dny == -1),je=top+(sty && dny == 1);
+  const int ib=xoff+(xl == -1),ie=right+(xr == 1);
+  const int jb=yoff+(yb == -1),je=top+(yt == 1);
   const auto weight=[&](int i,int j){
-    const double wx=(stx && dnx == 1 && (i == xoff || i == right)) ? 0.5 : 1.0;
-    const double wy=(sty && dny == 1 && (j == yoff || j == top)) ? 0.5 : 1.0;
+    const double wx=((xl == 1 && i == xoff) || (xr == 1 && i == right)) ? 0.5 : 1.0;
+    const double wy=((yb == 1 && j == yoff) || (yt == 1 && j == top)) ? 0.5 : 1.0;
     return wx*wy;
   };
   constexpr auto d2f=(ODR <= 2) ? cal_d2f_2nd : cal_d2f_4th;
@@ -145,9 +147,9 @@ void HMHD2D::eorg2enew_cg(double *field, int stride, double *delta,
     return f[0]-ax*d2f(f)-ay*d2f(column+2);
   };
   const std::size_t size=nd;
-  static thread_local std::vector<double> work;
-  if (work.size() != 4*size) work.resize(4*size);
-  double *enew=work.data(),*rk=enew+size,*pk=rk+size,*ap=pk+size;
+  static thread_local std::vector<double> electric_work;
+  resize_work(electric_work,4*size);
+  double *enew=electric_work.data(),*rk=enew+size,*pk=rk+size,*ap=pk+size;
   for (int j=jb;j<je;j++){
     for (int i=ib;i<ie;i++){
       const int ss=nx*j+i;
@@ -169,19 +171,21 @@ void HMHD2D::eorg2enew_cg(double *field, int stride, double *delta,
       for (int i=ib;i<ie;i++){
         if (!std::isfinite(enew[nx*j+i])){
           const char *component=stx ? (sty ? "Ez" : "Ey") : "Ex";
-          std::fprintf(stderr,"Nonfinite %s before Hall electric-field CG at step %d, i=%d, j=%d.\n",
-                       component,n,i-xoff,j-yoff);
-          std::exit(EXIT_FAILURE);
+          char message[160];
+          std::snprintf(message,sizeof(message),"Nonfinite %s before Hall electric-field CG at step %d, i=%d, j=%d.",
+                        component,n,i-xoff,j-yoff);
+          mhd2d_io::abort_run(message);
         }
       }
     }
-    serial2d_io::abort_run("Nonfinite initial residual in Hall electric-field CG.");
+    mhd2d_io::abort_run("Nonfinite initial residual in Hall electric-field CG.");
   }
 
   const double tolerance=1e-8*rnorm0;
   double rnorm=rnorm0;
-  for (int it=0;rnorm>tolerance;it++){
-    if (it >= nd) serial2d_io::abort_run("Hall electric-field CG reached its iteration limit.");
+  const long long max_iter=nd;
+  for (long long it=0;rnorm>tolerance;it++){
+    if (it >= max_iter) mhd2d_io::abort_run("Hall electric-field CG reached its iteration limit.");
     bound_electric(pk);
     double pap=0.0;
     for (int j=jb;j<je;j++){
@@ -192,10 +196,10 @@ void HMHD2D::eorg2enew_cg(double *field, int stride, double *delta,
       }
     }
     if (!(pap > 0.0) || !std::isfinite(pap))
-      serial2d_io::abort_run("Nonpositive or nonfinite p.Ap in Hall electric-field CG.");
+      mhd2d_io::abort_run("Nonpositive or nonfinite p.Ap in Hall electric-field CG.");
     const double alpha=rr/pap;
     if (!(alpha > 0.0) || !std::isfinite(alpha))
-      serial2d_io::abort_run("Invalid search step in Hall electric-field CG.");
+      mhd2d_io::abort_run("Invalid search step in Hall electric-field CG.");
     double rr_next=0.0;
     rnorm=0.0;
     for (int j=jb;j<je;j++){
@@ -208,11 +212,11 @@ void HMHD2D::eorg2enew_cg(double *field, int stride, double *delta,
       }
     }
     if (!std::isfinite(rnorm) || !std::isfinite(rr_next))
-      serial2d_io::abort_run("Nonfinite residual in Hall electric-field CG.");
+      mhd2d_io::abort_run("Nonfinite residual in Hall electric-field CG.");
     if (rnorm <= tolerance) break;
     const double beta=rr_next/rr;
     if (!(beta > 0.0) || !std::isfinite(beta))
-      serial2d_io::abort_run("Invalid direction update in Hall electric-field CG.");
+      mhd2d_io::abort_run("Invalid direction update in Hall electric-field CG.");
     for (int j=jb;j<je;j++){
       for (int i=ib;i<ie;i++){
         const int ss=nx*j+i;
@@ -228,7 +232,7 @@ void HMHD2D::eorg2enew_cg(double *field, int stride, double *delta,
     for (int i=xoff-stx;i<right+2*stx;i++){
       const int ss=nx*j+i;
       delta[ss]=enew[ss]-field[stride*ss];
-      if (!std::isfinite(delta[ss])) serial2d_io::abort_run("Nonfinite Hall electric-field correction.");
+      if (!std::isfinite(delta[ss])) mhd2d_io::abort_run("Nonfinite Hall electric-field correction.");
       field[stride*ss]=enew[ss];
     }
   }
