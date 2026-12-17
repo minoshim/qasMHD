@@ -1,6 +1,7 @@
 #ifndef _CLASS_MHD_
 #define _CLASS_MHD_
 
+#include <array>
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -125,16 +126,23 @@ protected:
 		     double, double, double, double, double, double, double, double,
 		     double, double, const double*,
 		     double*, double*, double*, double*, double*, double*, double*)={rsst_flux_hlld,rsst_flux_hlld,rsst_flux_lhlld,rsst_flux_lhlld};
-  /* Linear interpolation function to face LR states*/
-  void (*l_interp[4])(const double *f, double *fl, double *fr)={cal_flr_1st,cal_flr_2nd,cal_flr_3rd,cal_flr_4th};
-  /* Interpolation function to face LR states */
-  void (*interpol[4])(const double *f, double *fl, double *fr)={cal_flr_1st,muscl_mm_cal_flr,wcns3_cal_flr,wcns4_cal_flr};
+  /* Face reconstruction. Only the second-order entry depends on the case. */
+  using Interpolation=void (*)(const double*,double*,double*);
+  static constexpr Interpolation l_interp[4]={cal_flr_1st,cal_flr_2nd,cal_flr_3rd,cal_flr_4th};
+  static constexpr auto make_interpol(int limiter)
+  {
+    constexpr Interpolation muscl[]={muscl_mm_cal_flr,muscl_mc_cal_flr,muscl_vl_cal_flr,
+                                     muscl_kr_cal_flr,muscl_skr4_cal_flr};
+    // Unsupported limiter settings fall back to Minmod.
+    const auto second=(limiter >= 0 && limiter <= 4) ? muscl[limiter] : muscl[0];
+    return std::array<Interpolation,4>{cal_flr_1st,second,wcns3_cal_flr,wcns4_cal_flr};
+  }
   /* Interpolation from face to center */
-  double (*fcen[4])(const double *f)={cal_fcen_2nd,cal_fcen_2nd,cal_fcen_4th,cal_fcen_4th};
+  static constexpr double (*fcen[4])(const double *f)={cal_fcen_2nd,cal_fcen_2nd,cal_fcen_4th,cal_fcen_4th};
   /* Spatial difference */
-  double (*df1[4])(const double *f)={cal_df_2nd,cal_df_2nd,cal_df_4th,cal_df_4th};
+  static constexpr double (*df1[4])(const double *f)={cal_df_2nd,cal_df_2nd,cal_df_4th,cal_df_4th};
   /* 2nd spatial difference */
-  double (*df2[4])(const double *f)={cal_d2f_2nd,cal_d2f_2nd,cal_d2f_4th,cal_d2f_4th};
+  static constexpr double (*df2[4])(const double *f)={cal_d2f_2nd,cal_d2f_2nd,cal_d2f_4th,cal_d2f_4th};
 };
 
 #endif
