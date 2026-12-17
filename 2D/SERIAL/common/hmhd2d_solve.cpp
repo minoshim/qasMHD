@@ -18,16 +18,16 @@ void HMHD2D::hall_(double dt)
 {
   if (di == 0.0 || dt == 0.0) return;
   static const double rk_fac[3][2]={{0.0,1.0},{0.5+(R_K-2)*0.25,0.5-(R_K-2)*0.25},{1./3.,2./3.}};
-  const auto func_lr=interpol[ODR-1];
-  const auto lfun_lr=l_interp[ODR-1];
-  const auto func_df=df1[ODR-1];
+  constexpr auto func_lr=interpol[ODR-1];
+  constexpr auto lfun_lr=l_interp[ODR-1];
+  constexpr auto func_df=df1[ODR-1];
   const double dtdx=dt/dx,dtdy=dt/dy;
   constexpr double alpha=std::clamp<double>(HDCOEF,0.0,1.0); // Hyper diffusion coef.
   // Use the same electron-inertia cap for the LF flux and the Hall timestep.
   const double vphix=whistler_factor(M_PI*std::abs(di)/dx);
   const double vphiy=whistler_factor(M_PI*std::abs(di)/dy);
 
-  const auto func_bc=fcen[ODR-1];
+  constexpr auto func_bc=fcen[ODR-1];
   const double idx=1.0/dx,idy=1.0/dy;
   const int centered[4]={0,0,0,0};
   // Components proportional to -d_y Bz, +d_x Bz, -d_x By and +d_y Bx.

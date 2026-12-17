@@ -18,8 +18,8 @@ void HMHD1D::hall_(double dt)
   const double vphix=whistler_factor(idx);
   constexpr double alpha=std::clamp<double>(HDCOEF,0.0,1.0); // Hyper diffusion coef.
   const auto func_flux=&calc_flux_hall_lf;
-  const auto func_lr=interpol[ODR-1];
-  const auto func_df=df1[ODR-1];
+  constexpr auto func_lr=interpol[ODR-1];
+  constexpr auto func_df=df1[ODR-1];
   // hy ~ (dBz/dx)/rho and hz ~ -(dBy/dx)/rho: reflection parity is -p_B*p_rho.
   const auto hall_bc=[this](int b_bc, int velocity_bc){
     if (b_bc == 0 && dnxs[0] == 0) return 0;
@@ -281,7 +281,7 @@ void HMHD1D::enew2eorg(double *enew, double *eorg, const double *ro, int dnx)
 /* Boundary condition included */
 {
   const double fac=(de*de)/(dx*dx);
-  const auto func_d2f=df2[ODR-1];
+  constexpr auto func_d2f=df2[ODR-1];
 
   /* Boundary condition for Enew */
   bound_electric_face(enew,nx,xoff,dnx);
@@ -322,7 +322,7 @@ int HMHD1D::eorg2enew_cg(double *eorg, double *enew, const double *ro, int dnx)
   double *rk=work.data();
   double *pk=rk+nx_size;
   double *ap=pk+nx_size;
-  const auto func_d2f=df2[ODR-1];
+  constexpr auto func_d2f=df2[ODR-1];
   const int left=xoff, right=nx-xoff;
   const int first=(dnx == -1) ? left+1 : left;
   const int last=(dnx == -1) ? right-1 : right;

@@ -11,6 +11,10 @@
 #include "mympi_class.hpp"
 #include "mymacros.hpp"
 
+#ifndef MUSCL_LIMITER
+#define MUSCL_LIMITER (0)
+#endif
+
 static_assert(RMN >= 0 && RMN <= 3, "RMN must be between 0 and 3");
 static_assert(ODR >= 1 && ODR <= 4, "ODR must be between 1 and 4");
 static_assert(R_K >= 1 && R_K <= 3, "R_K must be between 1 and 3");
@@ -60,6 +64,8 @@ public:
   }
 
 protected:
+  static constexpr auto interpol=make_interpol(MUSCL_LIMITER);
+
   double xmin,xmax,dx,ymin,ymax,dy,zmin,zmax,dz,dr,dt; // Left/rightmost x,y,z values, grid size, time step
   std::string fildir="./dat/";	// Directory for output
   int cnt=0,n=0;		// Counters

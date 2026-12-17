@@ -10,8 +10,8 @@ void MHD1D::ideal(double dt)
   static const double rk_fac[3][2]={{0.0,1.0},{0.5+(R_K-2)*0.25,0.5-(R_K-2)*0.25},{1./3.,2./3.}};
   const double dtdx=dt/dx;
   const auto func_flux=riemann[RMN];
-  const auto func_lr=interpol[ODR-1];
-  const auto func_df=df1[ODR-1];
+  constexpr auto func_lr=interpol[ODR-1];
+  constexpr auto func_df=df1[ODR-1];
   const std::size_t work_size=static_cast<std::size_t>(nm)*static_cast<std::size_t>(nx);
   const std::size_t required_size=4*work_size;
   static thread_local std::vector<double> work;

@@ -8,8 +8,8 @@ void DMHD3D::dsptv(double dt)
   const int nxy=nx*ny,nxyz=nx*ny*nz;
   const double idx=1.0/dx,idy=1.0/dy,idz=1.0/dz;
   const double dtdx=dt*idx,dtdy=dt*idy,dtdz=dt*idz;
-  const auto func_fc=fcen[ODR-1];
-  const auto func_df=df1[ODR-1];
+  constexpr auto func_fc=fcen[ODR-1];
+  constexpr auto func_df=df1[ODR-1];
 
   const std::size_t cell_size=static_cast<std::size_t>(nxyz);
   const std::size_t work_size=static_cast<std::size_t>(nm)*cell_size;

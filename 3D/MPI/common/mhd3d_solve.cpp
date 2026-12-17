@@ -12,10 +12,10 @@ void MHD3D::ideal(double dt)
   const int nxy=nx*ny,nxyz=nx*ny*nz;
   const double dtdx=dt/dx,dtdy=dt/dy,dtdz=dt/dz;
   const auto func_flux=riemann[RMN];
-  const auto lfun_lr=l_interp[ODR-1];
-  const auto func_lr=interpol[ODR-1];
-  const auto func_bc=fcen[ODR-1];
-  const auto func_df=df1[ODR-1];
+  constexpr auto lfun_lr=l_interp[ODR-1];
+  constexpr auto func_lr=interpol[ODR-1];
+  constexpr auto func_bc=fcen[ODR-1];
+  constexpr auto func_df=df1[ODR-1];
 
   const std::size_t cell_size=static_cast<std::size_t>(nxyz);
   const std::size_t work_size=static_cast<std::size_t>(nm)*cell_size;

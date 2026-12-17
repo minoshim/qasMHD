@@ -12,10 +12,10 @@ void MHD2D::ideal_impl(double dt)
   const int nxy=nx*ny;
   const double dtdx=dt/dx,dtdy=dt/dy;
   const auto func_flux=riemann[RMN];
-  const auto lfun_lr=l_interp[ODR-1];
-  const auto func_lr=interpol[ODR-1];
-  const auto func_bc=fcen[ODR-1];
-  const auto func_df=df1[ODR-1];
+  constexpr auto lfun_lr=l_interp[ODR-1];
+  constexpr auto func_lr=interpol[ODR-1];
+  constexpr auto func_bc=fcen[ODR-1];
+  constexpr auto func_df=df1[ODR-1];
 
   const std::size_t cell_size=static_cast<std::size_t>(nxy);
   const std::size_t work_size=static_cast<std::size_t>(nm)*cell_size;
@@ -464,8 +464,8 @@ void MHD2D::add_dissipative_fluxes(double *fx, double *fy, double *ez, double *w
   // Called collectively by the RK team after CUCT, before any electric-field correction.
   double *ex_eta=work,*ey_eta=ex_eta+nd,*ez_eta=ey_eta+nd;
   const double idx=1.0/dx,idy=1.0/dy;
-  const auto func_fc=fcen[ODR-1];
-  const auto func_df=df1[ODR-1];
+  constexpr auto func_fc=fcen[ODR-1];
+  constexpr auto func_df=df1[ODR-1];
 
   if constexpr (Resistivity){
 #ifdef _OPENMP

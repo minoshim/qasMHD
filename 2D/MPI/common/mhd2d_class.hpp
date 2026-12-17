@@ -13,6 +13,10 @@
 #include "mympi_class.hpp"
 #include "mymacros.hpp"
 
+#ifndef MUSCL_LIMITER
+#define MUSCL_LIMITER (0)
+#endif
+
 namespace mhd2d_io = mpi2d_io;
 
 static_assert(RMN >= 0 && RMN <= 3, "RMN must be between 0 and 3");
@@ -56,6 +60,8 @@ public:
   }
   
 protected:
+  static constexpr auto interpol=make_interpol(MUSCL_LIMITER);
+
   double xmin,xmax,dx,ymin,ymax,dy,dr,dt; // Left/rightmost x and y values, grid size, time step
   std::string fildir="./dat/";	// Directory for output
   int cnt=0,n=0;		// Counters
