@@ -75,11 +75,14 @@ void HMHD2D::hall_(double dt)
 #ifdef _OPENMP
 #pragma omp parallel for
 #endif
-    for (int j=0;j<ny;j++){
-      for (int i=0;i<nx;i++){
+    for (int j=yoff;j<ny-yoff;j++){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+      for (int i=xoff;i<nx-xoff;i++){
         const int ss=nx*j+i;
-        cx[ss]=(i >= 1 && i < nx-2) ? bcell(bx+ss,1,func_bc) : 0.0;
-        cy[ss]=(j >= 1 && j < ny-2) ? bcell(by+ss,nx,func_bc) : 0.0;
+        cx[ss]=bcell(bx+ss,1,func_bc);
+        cy[ss]=bcell(by+ss,nx,func_bc);
       }
     }
     bound(bc,2,centered,dnxs+4,centered,dnys+4);
@@ -87,23 +90,39 @@ void HMHD2D::hall_(double dt)
     // Store initial primitive variables, added by TM
     if (rk == 0){
 #ifdef _OPENMP
-#pragma omp parallel for
+#pragma omp parallel for simd
 #endif
       for (int ss=0;ss<nd;ss++) prmtv(ss);
     }
 
+    if (split_z){
 #ifdef _OPENMP
 #pragma omp parallel for
 #endif
-    for (int j=yoff;j<ny-yoff;j++){
-      for (int i=xoff;i<nx-xoff;i++){
-        const int ss=nx*j+i;
-        hallv(ss,idx,idy,!split_z);
-        if (split_z){
+      for (int j=yoff;j<ny-yoff;j++){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+        for (int i=xoff;i<nx-xoff;i++){
+          const int ss=nx*j+i;
+          hallv(ss,idx,idy,false);
           // Extend the two terms of hz separately when their parities differ.
           const double fac=di/ro[ss];
           hz[ss]=-fac*func_rotc(&cx[ss],&cy[ss],idx,0.0,1,0);
           hz_y[ss]=-fac*func_rotc(&cx[ss],&cy[ss],0.0,idy,0,nx);
+        }
+      }
+    } else{
+#ifdef _OPENMP
+#pragma omp parallel for
+#endif
+      for (int j=yoff;j<ny-yoff;j++){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+        for (int i=xoff;i<nx-xoff;i++){
+          const int ss=nx*j+i;
+          hallv(ss,idx,idy,true);
         }
       }
     }
@@ -122,7 +141,7 @@ void HMHD2D::hall_(double dt)
       // Cyclic coordinates (n,t,u) are (x,y,z) at x-faces and (y,z,x) at y-faces.
       for (int dir=0;dir<2;dir++){
         const bool along_x=(dir == 0);
-        const int normal=along_x ? 1 : nx, transverse=along_x ? nx : 1;
+        const int normal=along_x ? 1 : nx;
         const int first_i=along_x ? 2 : 0, last_i=along_x ? nx-2 : nx;
         const int first_j=along_x ? 0 : 2, last_j=along_x ? ny : ny-2;
         const int face_i=along_x ? 3 : 0, face_j=along_x ? 0 : 3;
@@ -139,6 +158,9 @@ void HMHD2D::hall_(double dt)
         for (int j=first_j;j<last_j;j++){
           for (int i=first_i;i<last_i;i++){
             const int ss=nx*j+i;
+#ifdef _OPENMP
+#pragma omp simd
+#endif
             for (int m=1;m<6;m++){ // Reconstruction of ro and en is not required
               mhd_lr_single(state[m]+ss,normal,func_lr,&left[ss+normal].v[m],&right[ss].v[m]);
             }
@@ -151,6 +173,9 @@ void HMHD2D::hall_(double dt)
 #pragma omp for
 #endif
         for (int j=face_j;j<last_j;j++){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
           for (int i=face_i;i<last_i;i++){
             const int ss=nx*j+i;
             const double *l=left[ss].v,*r=right[ss].v;
@@ -173,32 +198,47 @@ void HMHD2D::hall_(double dt)
               f_en[ss]+=dfu*(0.5*(bu[-normal]+bu[0]));
 #endif
             }
-            f_bz[ss]=along_x ? fu : ft;
             // CUCT keeps the full upwind part and half the central part from each axis.
             const double central=0.5*(left[ss].ct+right[ss].ct);
-            ct_flux[ss]=(along_x ? ft : fu)-0.5*central;
+            const double fb=along_x ? fu : ft;
+            const double fc=along_x ? ft : fu;
+            f_bz[ss]=fb;
+            ct_flux[ss]=fc-0.5*central;
           }
         }
 
-        // Linear transverse reconstruction commutes with this fixed central weighting.
+        // The corner uses the left trace from ss-step and the right trace from ss.
+        const auto corner=[&](int ss, int step){
+          double l,r,unused;
+          mhd_lr_single(ct_flux+ss-step,step,lfun_lr,&l,&unused);
+          mhd_lr_single(ct_flux+ss,step,lfun_lr,&unused,&r);
+          return 0.5*(l+r);
+        };
+        if (along_x){
 #ifdef _OPENMP
 #pragma omp for
 #endif
-        for (int j=std::max(2,face_j);j<ny-2;j++){
-          for (int i=std::max(2,face_i);i<nx-2;i++){
-            const int ss=nx*j+i;
-            mhd_lr_single(ct_flux+ss,transverse,lfun_lr,&left[ss+transverse].ct,&right[ss].ct);
+          for (int j=3;j<ny-2;j++){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+            for (int i=3;i<nx-2;i++){
+              const int ss=nx*j+i;
+              ez[ss]=-corner(ss,nx); // -Fx(By)
+            }
           }
-        }
+        } else{
 #ifdef _OPENMP
 #pragma omp for
 #endif
-        for (int j=3;j<ny-2;j++){
-          for (int i=3;i<nx-2;i++){
-            const int ss=nx*j+i;
-            const double corner=0.5*(left[ss].ct+right[ss].ct);
-            if (along_x) ez[ss]=-corner;   // -Fx(By)
-            else ez[ss]+=corner;          // +Fy(Bx)
+          for (int j=3;j<ny-2;j++){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+            for (int i=3;i<nx-2;i++){
+              const int ss=nx*j+i;
+              ez[ss]+=corner(ss,1);  // +Fy(Bx)
+            }
           }
         }
       }
@@ -210,6 +250,9 @@ void HMHD2D::hall_(double dt)
 #pragma omp for nowait
 #endif
       for (int j=yoff;j<ny-yoff;j++){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
         for (int i=xoff;i<nx-xoff;i++){
           const int ss=nx*j+i;
           mhd_updt2d(bz+ss,old[2*cells+ss],fx_bz+ss,fy_bz+ss,dtdx,dtdy,rk_fac[rk],1,nx,func_df);
@@ -222,6 +265,9 @@ void HMHD2D::hall_(double dt)
 #pragma omp for nowait
 #endif
       for (int j=yoff;j<ny-yoff;j++){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
         for (int i=xoff;i<=nx-xoff;i++){
           const int ss=nx*j+i;
           mhd_updt2d_ctb(bx+ss,old[ss],ez+ss,dtdy,rk_fac[rk],nx,func_df);
@@ -231,6 +277,9 @@ void HMHD2D::hall_(double dt)
 #pragma omp for
 #endif
       for (int j=yoff;j<=ny-yoff;j++){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
         for (int i=xoff;i<nx-xoff;i++){
           const int ss=nx*j+i;
           mhd_updt2d_ctb(by+ss,old[cells+ss],ez+ss,-dtdx,rk_fac[rk],1,func_df);
@@ -244,16 +293,19 @@ void HMHD2D::hall_(double dt)
 #ifdef _OPENMP
 #pragma omp parallel for
 #endif
-  for (int j=0;j<ny;j++){
-    for (int i=0;i<nx;i++){
+  for (int j=yoff;j<ny-yoff;j++){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+    for (int i=xoff;i<nx-xoff;i++){
       const int ss=nx*j+i;
-      cx[ss]=(i >= 1 && i < nx-2) ? bcell(bx+ss,1,func_bc) : 0.0;
-      cy[ss]=(j >= 1 && j < ny-2) ? bcell(by+ss,nx,func_bc) : 0.0;
+      cx[ss]=bcell(bx+ss,1,func_bc);
+      cy[ss]=bcell(by+ss,nx,func_bc);
     }
   }
   bound(bc,2,centered,dnxs+4,centered,dnys+4);
 #ifdef _OPENMP
-#pragma omp parallel for
+#pragma omp parallel for simd
 #endif
   for (int ss=0;ss<nd;ss++){
 #if (HALLP)

@@ -11,7 +11,7 @@ void HMHD1D::hall_(double dt)
 {
   // 1D Hall term simulation
   // "Artificial" electron inertia effect incuded
-  int i,ss,rk;
+  int i,rk;
   static const double rk_fac[3][2]={{0.0,1.0},{0.5+(R_K-2)*0.25,0.5-(R_K-2)*0.25},{1./3.,2./3.}};
   const double dtdx=dt/dx;
   const double idx=1.0/dx;
@@ -43,25 +43,33 @@ void HMHD1D::hall_(double dt)
   cy=by;
   cz=bz;
   
-  cpy_array(ut,by,nx);
-  cpy_array(ut+nx,bz,nx);
-  if constexpr (!HALLP) cpy_array(ut+2*nx,en,nx);
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+  for (i=0;i<nx;i++){
+    ut[i]=by[i];
+    ut[nx+i]=bz[i];
+    if constexpr (!HALLP) ut[2*nx+i]=en[i];
+  }
 
   /* Runge-kutta stage */
   for (rk=0;rk<R_K;rk++){
 #ifdef _OPENMP
-#pragma omp parallel private(i,ss)
+#pragma omp parallel private(i)
 #endif
     {
+      // Save the substep's initial pressure and velocity. hallv() does not use them.
+      if (rk == 0){
+#ifdef _OPENMP
+#pragma omp for simd nowait
+#endif
+        for (i=xoff;i<nx-xoff;i++) prmtv(i);
+      }
       /* Hall velocity at cell center */
 #ifdef _OPENMP
 #pragma omp for simd
 #endif
-      for (i=xoff;i<nx-xoff;i++){
-	ss=i;
-	if (rk == 0) prmtv(ss); // Save the gas pressure and velocity at substep entry.
-	hallv(ss,idx);
-      }
+      for (i=xoff;i<nx-xoff;i++) hallv(i,idx);
 #ifdef _OPENMP
 #pragma omp single
 #endif
@@ -71,10 +79,10 @@ void HMHD1D::hall_(double dt)
       }
       /* Primitive variable at cell face */
 #ifdef _OPENMP
-#pragma omp for
+#pragma omp for simd
 #endif
       for (i=2;i<nx-2;i++){
-	ss=i;
+	const int ss=i;
 	int sl=i+1,sr=i;
 	double vl[7]={ro[ss],hx[ss],hy[ss],hz[ss],cy[ss],cz[ss],en[ss]};
 	double vr[7]={ro[ss],hx[ss],hy[ss],hz[ss],cy[ss],cz[ss],en[ss]};
@@ -106,10 +114,10 @@ void HMHD1D::hall_(double dt)
       }
       /* Numerical flux at cell face */
 #ifdef _OPENMP
-#pragma omp for
+#pragma omp for simd
 #endif
       for (i=3;i<nx-2;i++){
-	ss=i;	
+	const int ss=i;
 	double flux[8]={0},bn=0.5*(ul[nm*ss+4]+ur[nm*ss+4]);
 	// double rn=min(ul[nm*ss+0],ur[nm*ss+0]);
 	double rn=min(ro[ss-1],ro[ss]); // Conservative estimate
@@ -153,17 +161,23 @@ void HMHD1D::hall_(double dt)
 #pragma omp for simd
 #endif
       for (i=xoff;i<nx-xoff;i++){
-	ss=i;
+	const int ss=i;
 	mhd_updt1d(by+ss,ut[ss],&fx[nm*ss+5],dtdx,rk_fac[rk],nm,func_df);
 	mhd_updt1d(bz+ss,ut[nx+ss],&fx[nm*ss+6],dtdx,rk_fac[rk],nm,func_df);
 	if constexpr (!HALLP){
 	  mhd_updt1d(en+ss,ut[2*nx+ss],&fx[nm*ss+7],dtdx,rk_fac[rk],nm,func_df);
 	}
-	// Restore the substep's initial pressure after the final magnetic update, before filling ghosts.
-	if (rk == R_K-1 &&
-	    (HALLP || mhd_ieos(ro[ss],vx[ss],vy[ss],vz[ss],cx[ss],cy[ss],cz[ss],en[ss],gam) <= 0.0)){
-	  en[ss]=mhd_energy(ro[ss],vx[ss],vy[ss],vz[ss],cx[ss],cy[ss],cz[ss],pr[ss],gam);
-	}
+      }
+      // Restore the substep's initial pressure after the final magnetic update, before filling ghosts.
+      if (rk == R_K-1){
+#ifdef _OPENMP
+#pragma omp for simd nowait
+#endif
+        for (i=xoff;i<nx-xoff;i++){
+          if (HALLP || mhd_ieos(ro[i],vx[i],vy[i],vz[i],cx[i],cy[i],cz[i],en[i],gam) <= 0.0){
+            en[i]=mhd_energy(ro[i],vx[i],vy[i],vz[i],cx[i],cy[i],cz[i],pr[i],gam);
+          }
+        }
       }
       
     } // OpenMP
@@ -223,7 +237,6 @@ void HMHD1D::crcte(double *fbt, double *delta_fbt, int nm, const double *ro, int
 // delta_fbt = Corrected flux minus original flux at each face
 // ro  = density at cell center
 {
-  int i,ss;
   const std::size_t nx_size=static_cast<std::size_t>(nx);
   const std::size_t required_size=4*nx_size;
   static thread_local std::vector<double> work;
@@ -231,23 +244,30 @@ void HMHD1D::crcte(double *fbt, double *delta_fbt, int nm, const double *ro, int
   double *etmp=work.data();
   double *dummy=etmp+2*nx_size;
   double *ro_face=etmp+3*nx_size;
-  for (i=0;i<nx;i++){
-    ss=i;
-    etmp[0*nx+ss]=etmp[1*nx+ss]=fbt[nm*ss];
-    dummy[ss]=1.0;
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+  for (int i=0;i<nx;i++){
+    etmp[i]=etmp[nx+i]=fbt[nm*i];
+    dummy[i]=1.0;
   }
-  for (i=1;i<nx;i++){
-    ss=i;
-    ro_face[ss]=0.5*(ro[ss-1]+ro[ss]);
-  }
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+  for (int i=1;i<nx;i++) ro_face[i]=0.5*(ro[i-1]+ro[i]);
   // eorg2enew(&etmp[0*nx],&etmp[1*nx],ro_face,dnx);
   eorg2enew(&etmp[0*nx],&etmp[1*nx],dummy,dnx);
-  for (i=1;i<nx;i++){
-    ss=i;
-    // The filter has applied boundary conditions to its copy of the input.
-    if (delta_fbt) delta_fbt[ss]=etmp[nx+ss]-fbt[nm*ss];
-    fbt[nm*ss]=etmp[nx+ss];
+  // Compute the correction against the original flux before overwriting it.
+  if (delta_fbt){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+    for (int i=1;i<nx;i++) delta_fbt[i]=etmp[nx+i]-fbt[nm*i];
   }
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+  for (int i=1;i<nx;i++) fbt[nm*i]=etmp[nx+i];
 }
 
 namespace {
@@ -286,6 +306,9 @@ void HMHD1D::enew2eorg(double *enew, double *eorg, const double *ro, int dnx)
   /* Boundary condition for Enew */
   bound_electric_face(enew,nx,xoff,dnx);
 
+#ifdef _OPENMP
+#pragma omp simd
+#endif
   for (int i=xoff;i<=nx-xoff;i++){
     int ss=i;
     eorg[ss]=enew[ss]-fac*func_d2f(&enew[ss])/ro[ss];
@@ -351,6 +374,9 @@ int HMHD1D::eorg2enew_cg(double *eorg, double *enew, const double *ro, int dnx)
 
     bound_electric_face(pk,nx,xoff,dnx); /* Boundary condition for Pk */
     denom=0.0;
+#ifdef _OPENMP
+#pragma omp simd private(ss) reduction(+:denom)
+#endif
     for (i=first;i<=last;i++){
       ss=i;
       ap[ss]=(ro[ss]*pk[ss]-fac*func_d2f(&pk[ss]));
@@ -371,6 +397,9 @@ int HMHD1D::eorg2enew_cg(double *eorg, double *enew, const double *ro, int dnx)
     
     denom=numer;
     numer=0.0;
+#ifdef _OPENMP
+#pragma omp simd private(ss) reduction(+:numer)
+#endif
     for (i=first;i<=last;i++){
       ss=i;
       numer+=weight(i)*rk[ss]*rk[ss];
@@ -379,6 +408,9 @@ int HMHD1D::eorg2enew_cg(double *eorg, double *enew, const double *ro, int dnx)
     coef=numer/denom;
     if (!std::isfinite(coef) || (coef == 0.0 && anorm > eps*anormf)) return cg_failure(cnt+1,"invalid beta");
 
+#ifdef _OPENMP
+#pragma omp simd private(ss)
+#endif
     for (i=first;i<=last;i++){
       ss=i;
       pk[ss]=rk[ss]+coef*pk[ss];

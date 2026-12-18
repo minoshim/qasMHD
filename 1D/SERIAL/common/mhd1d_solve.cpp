@@ -26,17 +26,24 @@ void MHD1D::ideal(double dt)
   cy=by;
   cz=bz;
   
-  /* Copy current data */
-  for (i=0;i<nm;i++){
-    cpy_array(&ut[i*nx],val[i],nx);
-  }
-
   /* Runge-kutta stage */
   for (rk=0;rk<R_K;rk++){
 #ifdef _OPENMP
 #pragma omp parallel private(i,ss)
 #endif
     {
+      // The copy and prmtv() both read the initial conserved variables.
+      if (rk == 0){
+#ifdef _OPENMP
+#pragma omp for nowait
+#endif
+        for (int m=0;m<nm;m++){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+          for (i=0;i<nx;i++) ut[m*nx+i]=val[m][i];
+        }
+      }
       /* Primitive variable at cell center */
 #ifdef _OPENMP
 #pragma omp for simd
