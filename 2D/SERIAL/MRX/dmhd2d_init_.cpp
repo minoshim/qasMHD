@@ -1,5 +1,6 @@
 #include "dmhd2d_class.hpp"
 
+#include <ctime>
 #include <random>
 #include <vector>
 
@@ -19,13 +20,15 @@ void DMHD2D::init_()
   const double b0=1.0;		// Mag field @ lobe
   const double b1=0.05;		// Mag field perturbation by Zenitani
   const double bg=0.0;		// Guide mag field along Z
-  const double dv=0.01;		// Random noize perturbation to Vy (avaiable when RANDOM=1)
   const double para[2]={0,lambda};
 
-  std::vector<double> dvy(nx);
+  std::vector<double> dvy;
+  resize_work(dvy,nx);
 #if (RANDOM)
-  // Use a fixed seed (e.g. 10) for reproducible perturbations.
-  unsigned seed=(unsigned)time(NULL);
+  const double dv=0.01;		// Random perturbation to Vy
+  // For reproducible runs, replace std::time(nullptr) with a fixed seed.
+  unsigned seed=0;
+  seed=static_cast<unsigned>(std::time(nullptr));
   std::mt19937 engine(seed);
 #endif
   for (i=0;i<nx;i++){
@@ -33,7 +36,7 @@ void DMHD2D::init_()
 #if (RANDOM)
     double dvpara[2]={0,dv};
     dvy[i]+=rand_noise_mt(dvpara,engine); // Multiple mode perturbation
-#endif    
+#endif
   }
   
   for (j=0;j<ny;j++){

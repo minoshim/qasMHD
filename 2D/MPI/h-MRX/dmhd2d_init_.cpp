@@ -25,7 +25,7 @@ try
   const double para[2]={0,lambda};
 
   std::vector<double> dvy;
-  resize_work(dvy,nx);
+  resize_work(dvy,nx);		// Allocation failure must stop all ranks.
 #if (RANDOM)
   const double dv=0.01;		// Random perturbation to Vy
   // For reproducible runs, replace std::time(nullptr) with a fixed seed.
@@ -94,7 +94,7 @@ try
     printf("Resistivity coef. = %f\n",eta0);
   }
 } catch (...){
-  mpi2d_io::abort_run("Exception while initializing h-MRX state or random generator.");
+  mhd2d_io::abort_run("Exception while initializing h-MRX state or random generator.");
 }
 
 double DMHD2D::setdc()

@@ -22,12 +22,12 @@ try
   const double b0=1.0;		// Mag field @ lobe
   const double b1=0.05;		// Mag field perturbation by Zenitani
   const double bg=0.0;		// Guide mag field along Z
-  const double dv=0.01;		// Random noize perturbation to Vy (avaiable when RANDOM=1)
   const double para[2]={0,lambda};
 
   std::vector<double> dvy;
-  resize_work(dvy,nx); // Allocation failure must stop all ranks.
+  resize_work(dvy,nx);		// Allocation failure must stop all ranks.
 #if (RANDOM)
+  const double dv=0.01;		// Random perturbation to Vy
   // For reproducible runs, replace std::time(nullptr) with a fixed seed.
   unsigned seed=0;
   if (mpi_rank == 0) seed=static_cast<unsigned>(std::time(nullptr));
@@ -43,7 +43,7 @@ try
 #if (RANDOM)
     double dvpara[2]={0,dv};
     dvy[i]+=rand_noise_mt(dvpara,engine); // Multiple mode perturbation
-#endif    
+#endif
   }
   
   for (j=0;j<ny;j++){
@@ -96,7 +96,7 @@ try
     printf("Resistivity coef. = %f\n",eta0);
   }
 } catch (...){
-  mpi2d_io::abort_run("Exception while initializing MRX state or random generator.");
+  mhd2d_io::abort_run("Exception while initializing MRX state or random generator.");
 }
 
 double DMHD2D::setdc()
@@ -121,12 +121,8 @@ double DMHD2D::setdc()
     }
   }
 
-  // MPI Allreduce
-  double dcmax_a;
-  mpi2d_io::check_mpi(MPI_Allreduce(&dcmax,&dcmax_a,1,MPI_DOUBLE,MPI_MAX,MPI_COMM_WORLD),
+  mpi2d_io::check_mpi(MPI_Allreduce(MPI_IN_PLACE,&dcmax,1,MPI_DOUBLE,MPI_MAX,MPI_COMM_WORLD),
                       "Dissipation coefficient reduction failed.");
-  dcmax=dcmax_a;
-  
   return dcmax;
 }
 
