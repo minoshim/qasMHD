@@ -3,6 +3,8 @@
 
 #include <cmath>
 #include <cstdio>
+#include <limits>
+#include <type_traits>
 
 int HMHD2D::electric_bc(int axis, int component) const
 {
@@ -83,6 +85,9 @@ void HMHD2D::crcte(double *fx_bz, double *fy_bz, double *fx_en, double *fy_en,
 #pragma omp for nowait
 #endif
   for (int j=yoff;j<ny-yoff;j++){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
     for (int i=xoff-1;i<=nx-xoff+1;i++){
       const int ss=nx*j+i;
       fx_en[stride*ss]+=0.5*(bz[ss-1]+bz[ss])*delta_fx[ss]
@@ -93,6 +98,9 @@ void HMHD2D::crcte(double *fx_bz, double *fy_bz, double *fx_en, double *fy_en,
 #pragma omp for
 #endif
   for (int j=yoff-1;j<=ny-yoff+1;j++){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
     for (int i=xoff;i<nx-xoff;i++){
       const int ss=nx*j+i;
       fy_en[stride*ss]+=0.5*(bz[ss-nx]+bz[ss])*delta_fy[ss]
@@ -122,13 +130,9 @@ void HMHD2D::eorg2enew_cg(double *field, int stride, double *delta,
 
   // Keep one copy of each periodic endpoint and omit prescribed Dirichlet values.
   // Each staggered Neumann endpoint carries half weight (one quarter at a corner).
+  const bool weighted=(xl == 1 || xr == 1 || yb == 1 || yt == 1);
   const int ib=xoff+(xl == -1),ie=right+(xr == 1);
   const int jb=yoff+(yb == -1),je=top+(yt == 1);
-  const auto weight=[&](int i,int j){
-    const double wx=((xl == 1 && i == xoff) || (xr == 1 && i == right)) ? 0.5 : 1.0;
-    const double wy=((yb == 1 && j == yoff) || (yt == 1 && j == top)) ? 0.5 : 1.0;
-    return wx*wy;
-  };
   // Reduce both residual norms together, including ranks with zero local residual.
   const auto sum_residual=[](double& rr, double& rnorm){
     double norms[]={rr,rnorm};
@@ -144,9 +148,20 @@ void HMHD2D::eorg2enew_cg(double *field, int stride, double *delta,
     return f[0]-ax*d2f(f)-ay*d2f(column+2);
   };
   const std::size_t size=nd;
-  resize_work(electric_work,4*size);
+  resize_work(electric_work,4*size+nx+ny);
   double *enew=electric_work.data(),*rk=enew+size,*pk=rk+size,*ap=pk+size;
+  double *wx=ap+size,*wy=wx+nx;
+  // Compute the endpoint weights once per solve, outside the SIMD reductions.
+  for (int i=ib;i<ie;i++){
+    wx[i]=((xl == 1 && i == xoff) || (xr == 1 && i == right)) ? 0.5 : 1.0;
+  }
   for (int j=jb;j<je;j++){
+    wy[j]=((yb == 1 && j == yoff) || (yt == 1 && j == top)) ? 0.5 : 1.0;
+  }
+  for (int j=jb;j<je;j++){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
     for (int i=ib;i<ie;i++){
       const int ss=nx*j+i;
       enew[ss]=field[stride*ss];
@@ -154,14 +169,22 @@ void HMHD2D::eorg2enew_cg(double *field, int stride, double *delta,
   }
   bound_electric(enew);
   double rr=0.0,rnorm0=0.0;
-  for (int j=jb;j<je;j++){
-    for (int i=ib;i<ie;i++){
-      const int ss=nx*j+i;
-      pk[ss]=rk[ss]=enew[ss]-apply(enew+ss);
-      rr+=weight(i,j)*rk[ss]*rk[ss];
-      rnorm0+=weight(i,j)*std::abs(rk[ss]);
+  const auto sum_initial=[&](auto use_weight){
+    for (int j=jb;j<je;j++){
+      const int row=nx*j;
+#ifdef _OPENMP
+#pragma omp simd reduction(+:rr,rnorm0)
+#endif
+      for (int ss=row+ib;ss<row+ie;ss++){
+        const double w=use_weight ? wx[ss-row]*wy[j] : 1.0;
+        pk[ss]=rk[ss]=enew[ss]-apply(enew+ss);
+        rr+=w*rk[ss]*rk[ss];
+        rnorm0+=w*std::abs(rk[ss]);
+      }
     }
-  }
+  };
+  if (weighted) sum_initial(std::true_type{});
+  else sum_initial(std::false_type{});
   sum_residual(rr,rnorm0);
   if (!std::isfinite(rr) || !std::isfinite(rnorm0)){
     for (int j=jb;j<je;j++){
@@ -185,13 +208,22 @@ void HMHD2D::eorg2enew_cg(double *field, int stride, double *delta,
     if (it >= max_iter) mhd2d_io::abort_run("Hall electric-field CG reached its iteration limit.");
     bound_electric(pk);
     double pap=0.0;
-    for (int j=jb;j<je;j++){
-      for (int i=ib;i<ie;i++){
-        const int ss=nx*j+i;
-        ap[ss]=apply(pk+ss);
-        pap+=weight(i,j)*pk[ss]*ap[ss];
+    // Select the weighted or unit-weight kernel outside each SIMD loop.
+    const auto sum_pap=[&](auto use_weight){
+      for (int j=jb;j<je;j++){
+        const int row=nx*j;
+#ifdef _OPENMP
+#pragma omp simd reduction(+:pap)
+#endif
+        for (int ss=row+ib;ss<row+ie;ss++){
+          const double w=use_weight ? wx[ss-row]*wy[j] : 1.0;
+          ap[ss]=apply(pk+ss);
+          pap+=w*pk[ss]*ap[ss];
+        }
       }
-    }
+    };
+    if (weighted) sum_pap(std::true_type{});
+    else sum_pap(std::false_type{});
     mpi2d_io::check_mpi(MPI_Allreduce(MPI_IN_PLACE,&pap,1,MPI_DOUBLE,MPI_SUM,MPI_COMM_WORLD),
                         "Hall CG p.Ap reduction failed.");
     if (!(pap > 0.0) || !std::isfinite(pap))
@@ -201,15 +233,23 @@ void HMHD2D::eorg2enew_cg(double *field, int stride, double *delta,
       mhd2d_io::abort_run("Invalid search step in Hall electric-field CG.");
     double rr_next=0.0;
     rnorm=0.0;
-    for (int j=jb;j<je;j++){
-      for (int i=ib;i<ie;i++){
-        const int ss=nx*j+i;
-        enew[ss]+=alpha*pk[ss];
-        rk[ss]-=alpha*ap[ss];
-        rr_next+=weight(i,j)*rk[ss]*rk[ss];
-        rnorm+=weight(i,j)*std::abs(rk[ss]);
+    const auto sum_rr_next=[&](auto use_weight){
+      for (int j=jb;j<je;j++){
+        const int row=nx*j;
+#ifdef _OPENMP
+#pragma omp simd reduction(+:rr_next,rnorm)
+#endif
+        for (int ss=row+ib;ss<row+ie;ss++){
+          const double w=use_weight ? wx[ss-row]*wy[j] : 1.0;
+          enew[ss]+=alpha*pk[ss];
+          rk[ss]-=alpha*ap[ss];
+          rr_next+=w*rk[ss]*rk[ss];
+          rnorm+=w*std::abs(rk[ss]);
+        }
       }
-    }
+    };
+    if (weighted) sum_rr_next(std::true_type{});
+    else sum_rr_next(std::false_type{});
     sum_residual(rr_next,rnorm);
     if (!std::isfinite(rnorm) || !std::isfinite(rr_next))
       mhd2d_io::abort_run("Nonfinite residual in Hall electric-field CG.");
@@ -218,8 +258,11 @@ void HMHD2D::eorg2enew_cg(double *field, int stride, double *delta,
     if (!(beta > 0.0) || !std::isfinite(beta))
       mhd2d_io::abort_run("Invalid direction update in Hall electric-field CG.");
     for (int j=jb;j<je;j++){
-      for (int i=ib;i<ie;i++){
-        const int ss=nx*j+i;
+      const int row=nx*j;
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+      for (int ss=row+ib;ss<row+ie;ss++){
         pk[ss]=rk[ss]+beta*pk[ss];
       }
     }
@@ -229,11 +272,17 @@ void HMHD2D::eorg2enew_cg(double *field, int stride, double *delta,
   bound_electric(enew);
   // Include the extra faces read by the fourth-order flux divergence and interpolation.
   for (int j=yoff-sty;j<top+2*sty;j++){
+    int invalid=0;
+#ifdef _OPENMP
+#pragma omp simd reduction(|:invalid)
+#endif
     for (int i=xoff-stx;i<right+2*stx;i++){
       const int ss=nx*j+i;
       delta[ss]=enew[ss]-field[stride*ss];
-      if (!std::isfinite(delta[ss])) mhd2d_io::abort_run("Nonfinite Hall electric-field correction.");
+      // Negate the comparison to catch NaNs as well as infinities.
+      invalid |= !(std::fabs(delta[ss]) <= std::numeric_limits<double>::max());
       field[stride*ss]=enew[ss];
     }
+    if (invalid) mhd2d_io::abort_run("Nonfinite Hall electric-field correction.");
   }
 }

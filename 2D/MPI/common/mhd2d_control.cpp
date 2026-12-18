@@ -5,7 +5,7 @@
 #include <cmath>
 #include <limits>
 
-using namespace mpi2d_io;
+using namespace mhd2d_io;
 
 namespace {
 

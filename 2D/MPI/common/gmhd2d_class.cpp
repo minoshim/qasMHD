@@ -1,7 +1,7 @@
 #include "gmhd2d_class.hpp"
 #include "mhd2d_io.hpp"
 
-using namespace mpi2d_io;
+using namespace mhd2d_io;
 
 GMHD2D::GMHD2D(int* argc, char*** argv, int mnp) : MHD2D(argc,argv,mnp)
 {

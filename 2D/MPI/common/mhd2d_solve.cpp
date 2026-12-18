@@ -89,7 +89,7 @@ void MHD2D::ideal_impl(double dt)
 
       /* Primitive variable at cell center */
 #ifdef _OPENMP
-#pragma omp for
+#pragma omp for simd
 #endif
       for (ss=0;ss<nxy;ss++){
 	if constexpr (Gravity){
@@ -188,6 +188,16 @@ void MHD2D::ideal_impl(double dt)
 	}
       }
 
+      // Reuse ql for the upwind part after reading the left trace at each face.
+      double *fu=ql;
+      // Sum the two traces at the corner before applying the CT weight.
+      const auto corner_sum=[&](const double *f, int step){
+	double l,r,unused;
+	mhd_lr_single(f-step,step,lfun_lr,&l,&unused);
+	mhd_lr_single(f,step,lfun_lr,&unused,&r);
+	return l+r;
+      };
+
       /* Numerical flux at cell face along X */
 #ifdef _OPENMP
 #pragma omp for
@@ -219,29 +229,7 @@ void MHD2D::ideal_impl(double dt)
 	  /* Split central and upwind parts in numerical flux of By */
 	  fc[ss]=0.5*(ql[ss]+qr[ss]); /* Central part */
 	  fx[nm*ss+5]-=fc[ss];	      /* Upwind part */
-	}
-      }
-
-      /* Numerical flux of By at cell corner along Y */
-#ifdef _OPENMP
-#pragma omp for
-#endif
-      for (j=2;j<ny-2;j++){
-	int sl,sr;
-#ifdef _OPENMP
-#pragma omp simd private(ss,sl,sr)
-#endif
-	for (i=3;i<nx-2;i++){
-	  ss=nx*j+i;
-	  sl=nx*(j+1)+i;
-	  sr=nx*j+i;
-	  double vl[2],vr[2];
-	  mhd_lr_single(&fx[nm*ss+5],nm*nx,lfun_lr,&vl[0],&vr[0]); /* Upwind part */
-	  mhd_lr_single(&fc[ss],nx,lfun_lr,&vl[1],&vr[1]); /* Central part */
-	  ul[2*sl+0]=vl[0];
-	  ur[2*sr+0]=vr[0];
-	  ul[2*sl+1]=vl[1];
-	  ur[2*sr+1]=vr[1];
+	  fu[ss]=fx[nm*ss+5];
 	}
       }
 
@@ -255,7 +243,7 @@ void MHD2D::ideal_impl(double dt)
 #endif
 	for (i=3;i<nx-2;i++){
 	  ss=nx*j+i;
-	  ez[ss]+=-0.5*((ul[2*ss+0]+ur[2*ss+0])+(1.0-ct[ss])*(ul[2*ss+1]+ur[2*ss+1]));
+	  ez[ss]-=0.5*(corner_sum(fu+ss,nx)+(1.0-ct[ss])*corner_sum(fc+ss,nx));
 	}
       }
 
@@ -337,29 +325,7 @@ void MHD2D::ideal_impl(double dt)
 	  /* Split central and upwind parts in numerical flux of Bx */
 	  fc[ss]=0.5*(ql[ss]+qr[ss]); /* Central part */
 	  fy[nm*ss+4]-=fc[ss];	      /* Upwind part */
-	}
-      }
-
-      /* Numerical flux of Bx at cell corner along X */
-#ifdef _OPENMP
-#pragma omp for
-#endif
-      for (j=3;j<ny-2;j++){
-	int sl,sr;
-#ifdef _OPENMP
-#pragma omp simd private(ss,sl,sr)
-#endif
-	for (i=2;i<nx-2;i++){
-	  ss=nx*j+i;
-	  sl=nx*j+(i+1);
-	  sr=nx*j+i;
-	  double vl[2],vr[2];
-	  mhd_lr_single(&fy[nm*ss+4],nm,lfun_lr,&vl[0],&vr[0]); /* Upwind part */
-	  mhd_lr_single(&fc[ss],1,lfun_lr,&vl[1],&vr[1]);	/* Central part */
-	  ul[2*sl+0]=vl[0];
-	  ur[2*sr+0]=vr[0];
-	  ul[2*sl+1]=vl[1];
-	  ur[2*sr+1]=vr[1];
+	  fu[ss]=fy[nm*ss+4];
 	}
       }
 
@@ -373,7 +339,7 @@ void MHD2D::ideal_impl(double dt)
 #endif
 	for (i=3;i<nx-2;i++){
 	  ss=nx*j+i;
-	  ez[ss]+=+0.5*((ul[2*ss+0]+ur[2*ss+0])+ct[ss]*(ul[2*ss+1]+ur[2*ss+1]));
+	  ez[ss]+=0.5*(corner_sum(fu+ss,1)+ct[ss]*corner_sum(fc+ss,1));
 	}
       }
 
@@ -498,15 +464,17 @@ void MHD2D::add_dissipative_fluxes(double *fx, double *fy, double *ez, double *w
       if constexpr (Viscosity){
         double fmx,fmy,fmz;
         const double rnu_x=0.5*(ro[ss-1]*nu[ss-1]+ro[ss]*nu[ss]);
-        calc_flux_viscous(vx+ss,vy+ss,vz+ss,rnu_x,idx,idy,0.0,1,nx,0,func_fc,func_df,
-                          &fmx,&fmy,&fmz,&fen_x);
+        // X face uses (x,y,z). Compute d/dy (true) and skip d/dz (false).
+        calc_flux_viscous<true,false>(vx+ss,vy+ss,vz+ss,rnu_x,idx,idy,0.0,1,nx,0,
+                                      func_fc,func_df,&fmx,&fmy,&fmz,&fen_x);
         fx[nm*ss+1]+=fmx;
         fx[nm*ss+2]+=fmy;
         fx[nm*ss+3]+=fmz;
 
         const double rnu_y=0.5*(ro[ss-nx]*nu[ss-nx]+ro[ss]*nu[ss]);
-        calc_flux_viscous(vy+ss,vz+ss,vx+ss,rnu_y,idy,0.0,idx,nx,0,1,func_fc,func_df,
-                          &fmy,&fmz,&fmx,&fen_y);
+        // Y face uses (y,z,x). Skip d/dz (false) and compute d/dx (true).
+        calc_flux_viscous<false,true>(vy+ss,vz+ss,vx+ss,rnu_y,idy,0.0,idx,nx,0,1,
+                                      func_fc,func_df,&fmy,&fmz,&fmx,&fen_y);
         fy[nm*ss+1]+=fmx;
         fy[nm*ss+2]+=fmy;
         fy[nm*ss+3]+=fmz;
