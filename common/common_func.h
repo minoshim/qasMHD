@@ -36,7 +36,14 @@ inline void rk_updt(double *f1, double f0, double df, double rkfac0, double rkfa
 double rand_noise(const double *params, unsigned seed); /* return uniform random distribution (params[0] +- paramas[1]) */
 double rand_noise_mt(const double *params, std::mt19937 &engine); /* Mersenne Twister version with caller-owned state */
 
-void cpy_array(double *a, const double *b, int n); /* copy b to a. n = length */
+inline void cpy_array(double *a, const double *b, int n)
+/* Copy n elements from b to a. The ranges must not overlap. */
+{
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+  for (int i=0;i<n;i++) a[i]=b[i];
+}
 
 void conv_d2f(float *valo, const double *vali, int n); /* convert double (vali) to single (valo) presicion */
 

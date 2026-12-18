@@ -23,12 +23,6 @@ double rand_noise_mt(const double *params, std::mt19937 &engine)
   return(params[0]+params[1]*(2.0*unit-1.0));
 }
 
-void cpy_array(double *a, const double *b, int n)
-{
-  int i;
-  for (i=0;i<n;i++) a[i]=b[i];
-}
-
 void conv_d2f(float *valo, const double *vali, int n)
 {
   int i;

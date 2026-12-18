@@ -2,6 +2,7 @@
 #define _COMMON_INTERP_H_
 
 #include <cmath>
+#include <limits>
 #include "common_func.h"
 
 /* Central interpolation */
@@ -95,9 +96,13 @@ inline void muscl_mc_cal_flr(const double *f, double *fl, double *fr) /* MC */
 }
 inline void muscl_vl_cal_flr(const double *f, double *fl, double *fr) /* van Leer */
 {
-  double d[3]={f[0]-f[-1],f[+1]-f[0]};
-  d[2]=d[0]*d[1];
-  double df=(d[2]>0)?(d[2]/(d[0]+d[1])):0;
+  const double df1=f[0]-f[-1];
+  const double df2=f[+1]-f[0];
+  const double prod=df1*df2;
+  // Same-sign slopes give the sign of the sum. Keep the divisor positive even at extrema.
+  const double num=prod>0.0 ? std::copysign(prod,df1) : 0.0;
+  const double den=max(std::abs(df1+df2),std::numeric_limits<double>::min());
+  const double df=num/den;
   (*fl)=f[0]+df;
   (*fr)=f[0]-df;
 }
@@ -116,16 +121,12 @@ inline void muscl_skr4_cal_flr(const double *f, double *fl, double *fr) /* Smoot
   const double df1=f[0]-f[-1];
   const double df2=f[+1]-f[0];
 
-  // if (!((df1>0.0 && df2>0.0) || (df1<0.0 && df2<0.0))){
-  if (df1*df2 <= 0){
-    (*fl)=f[0];
-    (*fr)=f[0];
-    return;
-  }
-
-  const bool sw=(std::abs(df2)<=std::abs(df1));
-  const double r=sw ? df2/df1 : df1/df2;
-  const double df=sw ? df2 : df1;
+  // Zero the slope at extrema and keep the division safe on flat stencils.
+  const bool flat=(df1*df2 <= 0.0);
+  const double a=std::abs(df1),b=std::abs(df2);
+  const bool sw=(b<=a);
+  const double df=flat ? 0.0 : (sw ? df2 : df1);
+  const double r=std::abs(df)/max(max(a,b),std::numeric_limits<double>::min());
 
   const double num1=1.0+r*(6.0+r*(-4.0+r*3.0));
   const double den1=1.0+r*(6.0+r*(6.0+r*(-4.0+r*3.0)));
@@ -136,8 +137,10 @@ inline void muscl_skr4_cal_flr(const double *f, double *fl, double *fr) /* Smoot
   const double d1=df*(num1/den1);
   const double d2=df*(num2/den2);
 
-  (*fl)=f[0]+(sw ? d1 : d2);
-  (*fr)=f[0]-(sw ? d2 : d1);
+  const double dl=sw ? d1 : d2;
+  const double dr=sw ? d2 : d1;
+  (*fl)=f[0]+dl;
+  (*fr)=f[0]-dr;
 }
 
 /* WCNS routines */
