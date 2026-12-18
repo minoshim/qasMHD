@@ -99,7 +99,7 @@ try
   // Boundary condition
   bound(val,nm,stxs,dnxs,stys,dnys);
 } catch (...){
-  mpi2d_io::abort_run("Exception while initializing RTI state or random generator.");
+  mhd2d_io::abort_run("Exception while initializing RTI state or random generator.");
 }
 
 void GMHD2D::bound(double *values[], int nvars,

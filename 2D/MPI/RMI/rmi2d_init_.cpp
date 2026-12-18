@@ -129,5 +129,5 @@ try
   bound(val,nm,stxs,dnxs,stys,dnys,true);
 
 } catch (...){
-  mpi2d_io::abort_run("Exception while initializing RMI state or random generator.");
+  mhd2d_io::abort_run("Exception while initializing RMI state or random generator.");
 }

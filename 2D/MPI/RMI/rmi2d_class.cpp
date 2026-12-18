@@ -3,7 +3,7 @@
 
 #include <cstddef>
 
-using namespace mpi2d_io;
+using namespace mhd2d_io;
 
 void RMI2D::exec_(int flg)
 {
