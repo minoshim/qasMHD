@@ -1,6 +1,7 @@
 #include "hmhd1d_class.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 
@@ -28,51 +29,18 @@ double HMHD1D::haldt()
   return cfl*dx/vmax;
 }
 
-void HMHD1D::exec_(int flg)
+void HMHD1D::hall_subcycles(double dt_step)
 {
-  // Run simulation.
-  // If flg=0, dt unchanged and output @ constant step
-  // If flg=1, dt changed and output @ constant time
-
-  if (n == 0) dout_();
-  
-  while(flg ? (tim < tmax) : (n < nmax)){
-    const double dt_step=advance_time(flg);
-
-    bound(val,nm,dnxs);
-
-    // Sub-cycling of Hall term
-    if (di != 0){
-      const int hmax=1+static_cast<int>(dt_step/haldt());
-      for (int h=0;h<hmax;h++){
-	hall_(dt_step/hmax);
-	bound(val,nm,dnxs);
-      }
-    }
-    
-    ideal(dt_step);
-    setdt(flg*(n % 2 == 0));
-    
-    if ( (flg)?(tim >= trec):((n % nrec) == 0) ){
-      cnt++;
-      trec=(cnt+1.0)*dtrec;
-      dout_();
-    }
-  }
+  if (di == 0.0) return;
+  const int hmax=1+static_cast<int>(dt_step/haldt());
+  const double dt_hall=dt_step/hmax;
+  // hall_() fills the ghost cells at the end of each RK stage.
+  for (int h=0;h<hmax;h++) hall_(dt_hall);
 }
 
-HMHD1D::HMHD1D()
+HMHD1D::HMHD1D() : hall_velocity(3*static_cast<std::size_t>(nx))
 {
-  // constructor  
-  hx=new double[nx];
-  hy=new double[nx];
-  hz=new double[nx];
-}
-
-HMHD1D::~HMHD1D()
-{
-  // destructor  
-  delete[] hx;
-  delete[] hy;
-  delete[] hz;
+  hx=hall_velocity.data();
+  hy=hx+nx;
+  hz=hy+nx;
 }

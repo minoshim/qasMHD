@@ -117,6 +117,7 @@ void MHD1D::exec_(int flg)
     const double dt_step=advance_time(flg);
 
     bound(val,nm,dnxs);
+    hall_subcycles(dt_step);
     ideal(dt_step);
     setdt(flg*(n % 2 == 0));
     

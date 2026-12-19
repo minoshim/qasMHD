@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 #include "mhd1d_class.hpp"
 
@@ -25,11 +26,11 @@ class HMHD1D: public MHD1D{
 public:
   void paras();			// Set parameters
   double haldt();		// Return time step for Hall term
-  void exec_(int);		// Run simulation
   HMHD1D();			// Constructor
-  virtual ~HMHD1D();		// Destructor
+  virtual ~HMHD1D() override=default;
 
 protected:
+  void hall_subcycles(double dt_step) override;
   double *hx,*hy,*hz;		// Hall velocity
   double di=0.0,de=0.0;		// Ion and artificial electron inertial lengths
   void hall_(double);		// Hall term solver
@@ -50,6 +51,7 @@ protected:
   }
 
 private:
+  std::vector<double> hall_velocity; // Owns hx, hy and hz
   double whistler_factor(double idx) const
   {
     // The same wavenumber cap sets the Hall CFL step and the LF dissipation.

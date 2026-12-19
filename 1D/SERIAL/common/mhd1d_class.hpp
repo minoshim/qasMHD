@@ -51,6 +51,7 @@ protected:
   void setup_grid(double, double); // Set computational domain and grid
   double advance_time(int flg); // Advance the clock and return the step used by the solvers
   void bound(double *val[], int nm, const int dnxs[]); // Set boundary condition
+  virtual void hall_subcycles(double) {} // Before the ideal step in Hall MHD
   void ideal(double);		// ideal MHD solver
   // No-op in MHD1D. HMHD1D overrides this to correct the face electric fields
   // and total-energy flux when artificial electron inertia is enabled.

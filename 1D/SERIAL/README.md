@@ -60,7 +60,7 @@ The executable is `a.out`; object and dependency files are stored in each proble
 
 The supplied drivers use `setdt(1)` followed by `exec_(0)`: the initial CFL timestep is aligned to the output interval with `nrec=max(1,ceil(DTREC/dt))` and `dt=DTREC/nrec`, then kept fixed for `nrec*N_OUT` steps. Hall-MHD subcycles the Hall update within each full step.
 
-If you change the driver to `exec_(1)`, the CFL timestep is recalculated every two steps. Unlike the 2D/3D execution loops, the current 1D loop also stops at the initial step-count limit and does not shorten the final step to reach `N_OUT*DTREC` exactly. It can therefore finish before or after that time; use the actual output times in `t.dat`. SERIAL runs do not load or save restart checkpoints.
+With `exec_(1)`, the solver recalculates the CFL timestep every two full steps and shortens the final step as needed to reach `N_OUT*DTREC` exactly. Intermediate outputs are written at the end of the first step that reaches or passes each scheduled time. Use `t.dat` for the actual output times. SERIAL runs do not load or save restart checkpoints.
 
 ### How to check the result
 
