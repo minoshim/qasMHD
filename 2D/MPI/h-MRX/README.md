@@ -4,7 +4,7 @@ This case adds Hall drift to the [MRX Harris current sheet](../MRX/README.md) us
 
 ### Comparison with resistive MHD
 
-Both runs start from the same perturbed current sheet and use the same localized viscosity and resistivity. The Hall run uses `di=0.5`, an artificial electron inertial length of one cell (`de=0.0625`), and fixed gas pressure during Hall substeps (`HALLP=1`).
+The figures and measurements below come from the MPI runs. The SERIAL cases use the same physical and numerical settings. Both models start from the same perturbed current sheet and use the same localized viscosity and resistivity. The Hall run uses `di=0.5`, an artificial electron inertial length of one cell (`de=0.0625`), and fixed gas pressure during Hall substeps (`HALLP=1`).
 
 ![Reconnection rate versus time and transverse jet profiles. The Hall run peaks earlier and has a broader jet at x = 4.](../../imgs/h-MRX/rate_jet.png)
 
@@ -18,13 +18,17 @@ Both runs start from the same perturbed current sheet and use the same localized
 
 ### Reproducing the comparison
 
-For each case, set `N_OUT=22` and keep `DTREC=5` in `mymacros.hpp` to stop at t = 110. Build and run `MRX` and `h-MRX` with separate, empty output directories following the [MPI guide](../README.md#how-to-run-the-simulation). Use eight MPI ranks (8 × 1) with one OpenMP thread each. Both runs use 1024 × 128 cells, LHLLD, second-order MUSCL with Minmod, three-stage Runge–Kutta, `CTW=1`, `CFL=0.4`, and `RANDOM=0`.
+In both `MRX` and `h-MRX`, set `N_OUT=22` and keep `DTREC=5` in `mymacros.hpp` to stop at t = 110. Use 1024 × 128 cells, LHLLD, second-order MUSCL with Minmod, three-stage Runge–Kutta, `CTW=1`, `CFL=0.4`, and `RANDOM=0`. Build each case and use a separate, empty output directory.
 
-After merging, run the following from each case directory in Python with SciPy installed.
+- **[SERIAL](../../SERIAL/README.md#how-to-run-the-simulation)** — Run `./a.out` and read the output directly.
+- **[MPI](../../MPI/README.md#how-to-run-the-simulation)** — Use eight MPI ranks (8 × 1) with one OpenMP thread each, then run `./merge.out dat`.
+
+Run the following from each case directory in a fresh Python session with NumPy, Matplotlib, and SciPy installed. Enter `dat` when prompted.
 
 ```python
-exec(open("batch_a.py").read())
-exec(open("cal_mrx_rate.py").read())
+exec(open("python/batch_a.py").read())
+nt, ny, nx = bx.shape  # Use physical cells only, excluding SERIAL ghost cells.
+exec(open("../../MPI/python/cal_mrx_rate.py").read())
 k = mrate.argmax()
 print("Peak interval and rate", t[k-1:k+1], mrate[k])
 
@@ -36,7 +40,7 @@ edges = y[j] + dy * (half - jet[j]) / (jet[j+1] - jet[j])
 print("Time and jet FWHM", t[15], edges[1] - edges[0])
 ```
 
-[`cal_mrx_rate.py`](../python/cal_mrx_rate.py) integrates |Bₓ| along y and takes the minimum over x. It divides the decrease in this flux by twice the elapsed time and by the initial upstream Alfvén speed. Plot `mrate[1:]` against `t[1:]`. The maps and jet profile use output 15. The profile averages the two columns bracketing x = 4. Linearly interpolate the two half-maximum crossings in y to measure its width.
+The shared [`cal_mrx_rate.py`](../../MPI/python/cal_mrx_rate.py) integrates |Bₓ| along y and takes the minimum over x. It divides the decrease in this flux by twice the elapsed time and by the initial upstream Alfvén speed. Plot `mrate[1:]` against `t[1:]`. The maps and jet profile use output 15. The profile averages the two columns bracketing x = 4. Linearly interpolate the two half-maximum crossings in y to measure its width.
 
 ### Configuration
 
