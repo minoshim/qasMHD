@@ -31,7 +31,6 @@ void DMHD2D::init_()
   seed=static_cast<unsigned>(std::time(nullptr));
   std::mt19937 engine(seed);
 #endif
-
   for (i=0;i<nx;i++){
     dvy[i]=0.0;
 #if (RANDOM)
@@ -39,13 +38,13 @@ void DMHD2D::init_()
     dvy[i]+=rand_noise_mt(dvpara,engine); // Multiple mode perturbation
 #endif
   }
-
+  
   for (j=0;j<ny;j++){
     double ym=y[j]-0.5*dy;
     for (i=0;i<nx;i++){
       int ss=nx*j+i;
       double xm=x[i]-0.5*dx;
-
+      
       // ro[ss]=(ro0-ro1)*harris_density(y[j],para)+ro1;
       ro[ss]=ro0*harris_density(y[j],para)+ro1;
 
@@ -73,7 +72,7 @@ void DMHD2D::init_()
       cnsvt(ss);
     }
   }
-
+  
   // Boundary condition
   bound(val,nm,stxs,dnxs,stys,dnys);
 
@@ -96,10 +95,10 @@ double DMHD2D::setdc()
   for (int j=0;j<ny;j++){
     for (int i=0;i<nx;i++){
       int ss=nx*j+i;
-
-      const double profile=1.0; // Uniform dissipation
-      // const double r=sqrt(x[i]*x[i]+y[j]*y[j]);
-      // const double profile=exp(-r/lambda); // Localized dissipation
+      
+      // const double profile=1.0; // Uniform dissipation
+      const double r=sqrt(x[i]*x[i]+y[j]*y[j]);
+      const double profile=exp(-r/lambda); // Localized dissipation
       if (nu != nullptr){
         nu[ss]=nu0*profile;
         dcmax=max(dcmax,2*nu[ss]); // Safety factor for viscosity
