@@ -62,7 +62,9 @@ mkdir -p dat
 mpiexec -np 4 env OMP_NUM_THREADS=2 ./a.out
 ```
 
-Use the MPI C++ compiler `MPICXX` and flags configured in the repository's `Makefile.inc`. The MPI process count must equal `MNP_X*MNP_Y` in `mymacros.hpp`. The example uses four MPI processes, each with two OpenMP threads; `OMP_NUM_THREADS=1` uses one thread per process.
+Use the MPI C++ compiler `MPICXX` and flags configured in the repository's `Makefile.inc`. The MPI process count must equal `MNP_X*MNP_Y` in `mymacros.hpp`. The `OTvortex` example uses four MPI ranks with two OpenMP threads each.
+
+**For [Hall MHD](#hall-mhd), we recommend `OMP_NUM_THREADS=1`** (one thread per MPI rank). The conjugate-gradient solver for the electric-field correction uses only one thread per rank. In a short `h-MRX` run with 1024 × 128 cells, eight MPI ranks, and `D_ELE=1.0`, using two threads per rank gave no speedup.
 
 The executable is `a.out`; object and dependency files are stored in each problem's `build/`. Results are written to `dat/`. Local macro and shared-header edits are tracked by dependency files: rerun `make` after editing. Rebuild the repository-level libraries after changing their sources; after changing compiler flags, clean and rebuild both the library objects and the case objects.
 
