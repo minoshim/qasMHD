@@ -34,6 +34,7 @@ protected:
   double *hx,*hy,*hz;		// Hall velocity
   double di=0.0,de=0.0;		// Ion and artificial electron inertial lengths
   void hall_(double);		// Hall term solver
+  void halls(double);		// Skew-symmetric Hall solver with fixed pressure and RK3
   void crcte(double *fbt, double *delta_fbt, int nm, const double *ro, int dnx);
   void crcte_pair(double *fx, double *delta) override;
   void enew2eorg(double*, double*, const double*, int); // Enew => Eorg, where (ro-de^2 \nabla^2) Enew = ro*Eorg

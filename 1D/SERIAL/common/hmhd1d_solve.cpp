@@ -18,7 +18,7 @@ void HMHD1D::hall_(double dt)
   const double vphix=whistler_factor(idx);
   constexpr double alpha=std::clamp<double>(HDCOEF,0.0,1.0); // Hyper diffusion coef.
   const auto func_flux=&calc_flux_hall_lf;
-  constexpr auto func_lr=interpol[ODR-1];
+  constexpr auto func_lr=(HALLP)?l_interp[ODR-1]:interpol[ODR-1];
   constexpr auto func_df=df1[ODR-1];
   // hy ~ (dBz/dx)/rho and hz ~ -(dBy/dx)/rho: reflection parity is -p_B*p_rho.
   const auto hall_bc=[this](int b_bc, int velocity_bc){
@@ -126,7 +126,7 @@ void HMHD1D::hall_(double dt)
 	smax+=vphix*std::fabs(bn/rn); // Whistler velocity
 	func_flux(ul[nm*ss+0],ul[nm*ss+1],ul[nm*ss+2],ul[nm*ss+3],ul[nm*ss+5],ul[nm*ss+6],ul[nm*ss+7],
 		  ur[nm*ss+0],ur[nm*ss+1],ur[nm*ss+2],ur[nm*ss+3],ur[nm*ss+5],ur[nm*ss+6],ur[nm*ss+7],
-		  bn,smax,
+		  bn,(HALLP)?0:smax,
 		  &flux[5],&flux[6],&flux[7]);
 	// fx[nm*ss+0]=flux[0];	/* ro */
 	// fx[nm*ss+1]=flux[1];	/* mx */
@@ -180,6 +180,116 @@ void HMHD1D::hall_(double dt)
         }
       }
       
+    } // OpenMP
+    // Boundary condition
+    bound(val,nm,dnxs);
+  }
+}
+
+void HMHD1D::halls(double dt)
+{
+  // Skew-symmetric Hall update with fixed gas pressure
+  int i,rk;
+  static constexpr double rk_fac[3][2]={{0.0,1.0},{0.75,0.25},{1./3.,2./3.}};
+  const double dtdx=dt/dx;
+  const double idx=1.0/dx;
+  const double vphix=whistler_factor(idx);
+  constexpr double alpha=std::clamp<double>(HDCOEF,0.0,1.0); // Hyper diffusion coef.
+  constexpr auto func_bc=fcen[ODR-1];
+  constexpr auto func_df=df1[ODR-1]; // Same flux difference as ideal MHD
+  constexpr int extra=(ODR >= 3) ? 1 : 0; // Extra face on each side for cal_df_4th
+  const std::size_t nx_size=static_cast<std::size_t>(nx);
+  const std::size_t old_size=2*nx_size; // By, Bz
+  const std::size_t required_size=old_size+nm*nx_size;
+  static thread_local std::vector<double> work;
+  if (work.size() != required_size) work.resize(required_size);
+  double *ut=work.data();
+  double *fx=ut+old_size;
+
+  // B @ cell center
+  cx=bx;
+  cy=by;
+  cz=bz;
+
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+  for (i=0;i<nx;i++){
+    ut[i]=by[i];
+    ut[nx+i]=bz[i];
+  }
+
+  /* >=3rd-order Runge-Kutta is required for stable calculation of Hall term  */
+  for (rk=0;rk<3;rk++){
+#ifdef _OPENMP
+#pragma omp parallel private(i)
+#endif
+    {
+      // Save the substep's initial pressure and velocity.
+      if (rk == 0){
+#ifdef _OPENMP
+#pragma omp for simd nowait
+#endif
+        for (i=xoff;i<nx-xoff;i++) prmtv(i);
+      }
+
+      /* Numerical flux at cell face i-1/2 */
+#ifdef _OPENMP
+#pragma omp for simd
+#endif
+      for (i=xoff-extra;i<=nx-xoff+extra;i++){
+        const int ss=i;
+        double rn=func_bc(ro+ss-1);
+        if (rn <= 0.0) rn=0.5*(ro[ss-1]+ro[ss]);
+        const double fac=di*bx[ss]/rn;
+
+        if constexpr (ODR == 2){
+          // Compact fourth order: the two-face difference gives (4 L(dx) - L(2dx))/3.
+          // The wide differences use cell-centered coefficients for self-adjointness.
+          const double al=di*cx[ss-1]/ro[ss-1];
+          const double ar=di*cx[ss]/ro[ss];
+          fx[nm*ss+5]=-(idx/12.0)*(16.0*fac*(cz[ss]-cz[ss-1])
+                                    -al*(cz[ss]-cz[ss-2])-ar*(cz[ss+1]-cz[ss-1]));
+          fx[nm*ss+6]=+(idx/12.0)*(16.0*fac*(cy[ss]-cy[ss-1])
+                                    -al*(cy[ss]-cy[ss-2])-ar*(cy[ss+1]-cy[ss-1]));
+        } else{
+          // Paired staggered differences: second order for ODR=1, fourth for ODR>=3.
+          const double dby=func_df(cy+ss-1)*idx;
+          const double dbz=func_df(cz+ss-1)*idx;
+          fx[nm*ss+5]=-fac*dbz; // -Ez
+          fx[nm*ss+6]=+fac*dby; // +Ey
+        }
+
+        if constexpr (alpha > 0.0){
+          // Hyper diffusion
+          const double smax=vphix*std::fabs(bx[ss]/std::min(ro[ss-1],ro[ss]));
+          const double scale=0.125*alpha*smax;
+          fx[nm*ss+5]+=scale*(cy[ss+1]-3.0*(cy[ss]-cy[ss-1])-cy[ss-2]);
+          fx[nm*ss+6]+=scale*(cz[ss+1]-3.0*(cz[ss]-cz[ss-1])-cz[ss-2]);
+        }
+      }
+
+      // E-field correction by "artificial" electron inertia
+      crcte_pair(fx,nullptr);
+
+      /* Update */
+#ifdef _OPENMP
+#pragma omp for simd
+#endif
+      for (i=xoff;i<nx-xoff;i++){
+        const int ss=i;
+        mhd_updt1d(by+ss,ut[ss],&fx[nm*ss+5],dtdx,rk_fac[rk],nm,func_df);
+        mhd_updt1d(bz+ss,ut[nx+ss],&fx[nm*ss+6],dtdx,rk_fac[rk],nm,func_df);
+      }
+      // Restore the substep's initial pressure after the final magnetic update.
+      if (rk == 2){
+#ifdef _OPENMP
+#pragma omp for simd nowait
+#endif
+        for (i=xoff;i<nx-xoff;i++){
+          en[i]=mhd_energy(ro[i],vx[i],vy[i],vz[i],cx[i],cy[i],cz[i],pr[i],gam);
+        }
+      }
     } // OpenMP
     // Boundary condition
     bound(val,nm,dnxs);
