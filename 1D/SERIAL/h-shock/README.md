@@ -8,11 +8,9 @@ The three panels show the Hall-MHD Brio & Wu density profile at `t=0.100` with i
 |:---:|:---:|:---:|
 | ![Density at 400 cells without artificial electron inertia](../../imgs/h-shock/bw_den_n0400.png) | ![Density at 1600 cells without artificial electron inertia](../../imgs/h-shock/bw_den_n1600.png) | ![Density at 1600 cells with artificial electron inertia](../../imgs/h-shock/bw_den_n1600_de1.png) |
 
-All three runs use `RMN=2` (LHLLD), `ODR=4`, `R_K=3`, `CFL=0.4`, and `DTREC=0.01`, with GCC 16.2.0 (C++17, `-O2`) and `OMP_NUM_THREADS=2`. Set the ion inertial length to `di=1e-3` in `hmhd1d_paras.cpp`.
+All three runs use `halls()` with [Hall hyperdiffusion](../README.md#hall-hyperdiffusion) set to `HDCOEF=(2.0/3.0)`. The other settings are `RMN=2` (LHLLD), `ODR=4`, `R_K=3`, `CFL=0.4`, `DTREC=0.01`, and `N_OUT=10`. The runs used GCC 16.2.0 (C++17, `-O2`) and `OMP_NUM_THREADS=2`.
 
-Leave [Hall hyperdiffusion](../README.md#hall-hyperdiffusion) off (`HDCOEF=0`) to reproduce the wave trains shown here.
-
-To reproduce a panel, set `XMESH` and `D_ELE` in `mymacros.hpp` to the values above it, then rebuild and run as described in the [SERIAL guide](../README.md). `N_OUT=10` is sufficient to reach the plotted time. Execute `batch.py` in an interactive Python session, enter `dat`, and select output index `10`. To plot density alone:
+To reproduce a panel, keep `di=1e-3` in `hmhd1d_paras.cpp` and set `XMESH` and `D_ELE` in `mymacros.hpp` to the values above the panel. Rebuild and run as described in the [SERIAL guide](../README.md). Execute `batch.py` in an interactive Python session, enter `dat`, and select output index `10`. To plot density alone:
 
 ```pycon
 >>> plt.figure(figsize=(6.4, 4.8))
@@ -26,7 +24,7 @@ To reproduce a panel, set `XMESH` and `D_ELE` in `mymacros.hpp` to the values ab
 
 ### Neumann boundaries
 
-Density and transverse magnetic fields are reflected evenly at both boundaries. The [Hall solver](../common/hmhd1d_solve.cpp) reflects the transverse Hall velocities `hy` and `hz` with opposite sign because they depend on the spatial derivatives of `Bz` and `By`, respectively.
+Density and transverse magnetic fields are reflected evenly at both boundaries. The [Hall solver](../common/hmhd1d_solve.cpp) `halls()` computes face fluxes directly from these fields. The alternative `hall_()` reflects the transverse Hall velocities `hy` and `hz` with opposite sign because they depend on the spatial derivatives of `Bz` and `By`, respectively.
 
 With `D_ELE > 0`, the filtered tangential electric field has zero normal derivative at both ends.
 

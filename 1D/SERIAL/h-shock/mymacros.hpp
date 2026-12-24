@@ -17,10 +17,7 @@
 // "Artificial" electron inertia length relative to grid width
 #define D_ELE (0.0)
 
-// Hyper diffusion for Hall MHD
-#define HDCOEF (0.0)		// Hyper diffusion coefficient (def.=0, ~0.25 may be efficient)
-
-// Restore the pre-Hall gas pressure: 0 only where updated P <= 0, nonzero in every cell.
-#define HALLP (0)		// Default = 0
+// Hyper diffusion for Hall MHD  (<=1. Default = 2/3)
+#define HDCOEF (2.0/3.0)
 
 #endif

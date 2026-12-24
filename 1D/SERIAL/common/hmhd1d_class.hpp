@@ -16,7 +16,7 @@
 #endif
 
 #ifndef HALLP
-#define HALLP (0)
+#define HALLP (1)
 #endif
 
 // Hall MHD1D

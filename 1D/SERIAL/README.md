@@ -35,9 +35,9 @@ The wave and h-wave problems use `rand_noise_mt()` with a local `std::mt19937` d
 
 ### Hall hyperdiffusion
 
-In `h-wave` and `h-shock`, the Hall update can apply fourth-derivative numerical diffusion to damp grid-scale fluctuations in `By` and `Bz`. It also applies the corresponding correction to the total-energy flux. This option works with or without artificial electron inertia (`D_ELE`).
+In `h-wave` and `h-shock`, `halls()` uses a skew-symmetric Hall update with RK3. It restores the initial gas pressure of each Hall substep, so magnetic energy lost to hyperdiffusion does not heat the gas. The shared `HALLP` setting defaults to `1` and applies only to the alternative `hall_()` solver.
 
-To enable it, set `#define HDCOEF (0.25)` in the problem's `mymacros.hpp` and rerun `make`. The default is `0.0` (off), including when the macro is omitted. The solver clamps the coefficient to the range `[0, 1]`. Larger values damp short-wavelength whistler waves more strongly.
+Both cases set `D_ELE` to `0.0` (off) and `HDCOEF` to `(2.0/3.0)` in `mymacros.hpp`. `D_ELE` sets the artificial electron inertial length in grid spacings. `HDCOEF` controls fourth-derivative diffusion of `By` and `Bz` and is clamped to `[0, 1]`. Larger values damp short-wavelength whistler waves more strongly. Set either macro to `0.0` or omit it to disable that effect, then rerun `make`.
 
 ### How to run the simulation
 

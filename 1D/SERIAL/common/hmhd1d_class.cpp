@@ -34,8 +34,8 @@ void HMHD1D::hall_subcycles(double dt_step)
   if (di == 0.0) return;
   const int hmax=1+static_cast<int>(dt_step/haldt());
   const double dt_hall=dt_step/hmax;
-  // hall_() fills the ghost cells at the end of each RK stage.
-  for (int h=0;h<hmax;h++) hall_(dt_hall);
+  // halls() fills the ghost cells at the end of each RK stage.
+  for (int h=0;h<hmax;h++) halls(dt_hall);
 }
 
 HMHD1D::HMHD1D() : hall_velocity(3*static_cast<std::size_t>(nx))
