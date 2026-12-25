@@ -18,9 +18,8 @@
 #define CTW (1)		 /* Flag for CT 2D upwind weighting (Minoshima+19, ApJS,242,14) */
 
 // Hall parameters
-#define D_ELE (1.0) 		// Artificial electron inertia length in grid spacings
-#define HDCOEF (0.0) 		// Hyper diffusion coefficient (<1)
-#define HALLP (1) 		// Nonzero holds gas pressure fixed during Hall substeps
+#define D_ELE (0.0) 		// Artificial electron inertia length in grid spacings
+#define HDCOEF (2.0/3.0) 	// Hyper diffusion coefficient (<1)
 
 // Flag for random perturbation (see dmhd2d_init_.cpp)
 #define RANDOM (0)
