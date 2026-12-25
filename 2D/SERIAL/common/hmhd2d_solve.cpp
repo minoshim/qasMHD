@@ -320,20 +320,24 @@ void HMHD2D::hall_(double dt)
   }
 }
 
-void HMHD2D::halls(double dt)
+void HMHD2D::halls(double dt, double max_rate)
 {
-  // Skew-symmetric Hall update with fixed gas pressure and three RK stages.
+  // Skew-symmetric Hall update with gas heating by hyperdiffusion.
   if (di == 0.0 || dt == 0.0) return;
   static constexpr double rk_fac[3][2]={{0.0,1.0},{0.75,0.25},{1./3.,2./3.}};
+  static constexpr double heat_weight[3]={1./6.,1./6.,2./3.};
   constexpr auto func_bc=fcen[ODR-1];
   constexpr auto func_df=df1[ODR-1];
   constexpr double alpha=std::clamp<double>(HDCOEF,0.0,1.0);
+  // Reuse the global rate from hall_subcycles(), even when dt was rounded down.
+  if (alpha > 0.0 && max_rate == 0.0) haldt(&max_rate);
+  const double nu_xy=0.0625*alpha*max_rate*dx*dx*dy*dy;
   const double idx=1.0/dx,idy=1.0/dy;
   const double dtdx=dt/dx,dtdy=dt/dy;
   const double vphix=whistler_factor(M_PI*std::abs(di)*idx);
   const double vphiy=whistler_factor(M_PI*std::abs(di)*idy);
   const int right=nx-xoff,top=ny-yoff;
-  const int centered[2]={0,0};
+  const int centered[3]={0,0,0};
 
   const std::size_t cells=nd;
   static thread_local std::vector<double> work;
@@ -343,9 +347,9 @@ void HMHD2D::halls(double dt)
   double *jx=qy+cells,*jy=jx+cells,*jz=jy+cells;
   double *product=jz+cells; // Reused for the products interpolated back to faces or corners
   double *fx_bz=product+cells,*fy_bz=fx_bz+cells,*ez=fy_bz+cells;
-  double *jz2=alpha > 0.0 ? ez+cells : nullptr;
-  double *kx=alpha > 0.0 ? jz2+cells : nullptr,*ky=alpha > 0.0 ? kx+cells : nullptr;
-  double *bc[]={cx,cy},*q[]={qx,qy};
+  double *heat=alpha > 0.0 ? ez+cells : nullptr;
+  double *kx=alpha > 0.0 ? heat+cells : nullptr,*ky=alpha > 0.0 ? kx+cells : nullptr;
+  double *bc[]={cx,cy,heat},*q[]={qx,qy};
 
   // All threads enter each sweep. Its barrier precedes the next stencil or halo exchange.
   const auto sweep=[this](int ib, int ie, int jb, int je, const auto& body){
@@ -359,7 +363,7 @@ void HMHD2D::halls(double dt)
       for (int i=ib;i<ie;i++) body(nx*j+i);
     }
   };
-  const auto center_field=[&](){
+  const auto center_field=[&](bool final_stage=false){
     sweep(xoff,right,yoff,top,[&](int ss){
       cx[ss]=bcell(bx+ss,1,func_bc);
       cy[ss]=bcell(by+ss,nx,func_bc);
@@ -367,7 +371,12 @@ void HMHD2D::halls(double dt)
 #ifdef _OPENMP
 #pragma omp single
 #endif
-    { bound(bc,2,centered,dnxs+4,centered,dnys+4); }
+    {
+      // Exchange the final heating with the energy parity before rebuilding en.
+      const int bcx[]={dnxs[4],dnxs[5],dnxs[7]};
+      const int bcy[]={dnys[4],dnys[5],dnys[7]};
+      bound(bc,final_stage && alpha > 0.0 ? 3 : 2,centered,bcx,centered,bcy);
+    }
   };
 
   for (int ss=0;ss<nd;ss++){
@@ -385,7 +394,10 @@ void HMHD2D::halls(double dt)
 #ifdef _OPENMP
 #pragma omp for simd
 #endif
-    for (int ss=0;ss<nd;ss++) prmtv(ss); // Retain the substep's initial velocity and pressure.
+    for (int ss=0;ss<nd;ss++){
+      prmtv(ss); // Retain the substep's initial velocity and pressure.
+      if constexpr (alpha > 0.0) heat[ss]=0.0;
+    }
 
     for (int rk=0;rk<3;rk++){
       // Q = P^T P B is the gradient of the cell-centered magnetic energy.
@@ -406,10 +418,6 @@ void HMHD2D::halls(double dt)
       });
       sweep(2,nx-1,2,ny-1,[&](int ss){
         jz[ss]=idx*func_df(qy+ss-1)-idy*bcell(qx+ss-nx,nx,func_df); // corner
-        if constexpr (alpha > 0.0){
-          // Use CT faces directly so hyperdiffusion sees checkerboard modes lost in Q.
-          jz2[ss]=idx*(by[ss]-by[ss-1])-idy*(bx[ss]-bx[ss-nx]);
-        }
       });
 
       if constexpr (alpha > 0.0){
@@ -429,6 +437,7 @@ void HMHD2D::halls(double dt)
       for (int dir=0;dir<2;dir++){
         const bool along_x=(dir == 0);
         const int normal=along_x ? 1 : nx,transverse=along_x ? nx : 1;
+        const double h=along_x ? dx : dy;
         const double *bn=along_x ? bx : by,*cn=along_x ? cx : cy;
         const double *jn=along_x ? jx : jy,*jt=along_x ? jy : jx;
         const double *kappa=along_x ? kx : ky;
@@ -462,10 +471,11 @@ void HMHD2D::halls(double dt)
           const auto tjz=[&](int s){ return bcell(jz+s,transverse,func_bc); };
           flux[ss]=apply_k(ss,tjz)-bcell(product+ss-normal,normal,func_bc);
           if constexpr (alpha > 0.0){
-            // Both Bz fluxes reduce to the difference of kappa times curvature.
-            const double d2l=bz[ss]-2.0*bz[ss-normal]+bz[ss-2*normal];
-            const double d2r=bz[ss+normal]-2.0*bz[ss]+bz[ss-normal];
+            // Difference the CT current to match the curvature in HMHD1D::halls().
+            const double d2l=(along_x ? -h : h)*(jt[ss]-jt[ss-normal]);
+            const double d2r=(along_x ? -h : h)*(jt[ss+normal]-jt[ss]);
             flux[ss]+=kappa[ss]*d2r-kappa[ss-normal]*d2l;
+            heat[ss]+=heat_weight[rk]*(kappa[ss]/h)*d2r*d2r;
           }
         });
 
@@ -479,11 +489,56 @@ void HMHD2D::halls(double dt)
           if (along_x) ez[ss]=-value;
           else ez[ss]+=value;
           if constexpr (alpha > 0.0){
-            // -G2(nu4 D2 jz2), with nu4 averaged to the transverse face.
+            // -G2(nu4 D2 Jz). Reuse Q for face heating per unit mass.
             const double kl=0.5*(kappa[ss-normal]+kappa[ss-normal-transverse]);
             const double kr=0.5*(kappa[ss]+kappa[ss-transverse]);
-            ez[ss]-=(along_x ? dx : dy)*(kr*(jz2[ss+normal]-jz2[ss])-kl*(jz2[ss]-jz2[ss-normal]));
+            const double dl=jz[ss]-jz[ss-normal],dr=jz[ss+normal]-jz[ss];
+            ez[ss]-=h*(kr*dr-kl*dl);
+            q[dir][ss]=h*kr*dr*dr/(ro[ss]+ro[ss-transverse]);
           }
+        });
+      }
+
+      if constexpr (alpha > 0.0){
+        // Reuse kappa storage for Dx Bx and Dy By. Reflect the two derivatives
+        // separately since their parities need not match at a physical boundary.
+        double *div_x=kx,*div_y=ky;
+        sweep(xoff,right,yoff,top,[&](int ss){
+          div_x[ss]=idx*func_df(bx+ss);
+          div_y[ss]=idy*bcell(by+ss,nx,func_df);
+        });
+#ifdef _OPENMP
+#pragma omp single
+#endif
+        {
+          double *parts[]={div_x,div_y};
+          const auto deriv_bc=[](int bc){ return std::abs(bc) == 1 ? -bc : bc; };
+          const int bcx[]={deriv_bc(dnxs[4]),dnxs[5]};
+          const int bcy[]={dnys[4],deriv_bc(dnys[5])};
+          bound(parts,2,centered,bcx,centered,bcy);
+        }
+
+        // Form Gx then Gy of s=(Dx Bx - Dy By)/2 and of both centered fields.
+        // With div B = 0 this damps CT checkerboards without heating a zero center field.
+        double *gx_s=jx,*gx_cx=jy,*gx_cy=jz; // The currents are no longer needed.
+        sweep(xoff-1,right+2,1,ny-1,[&](int ss){
+          gx_s[ss]=0.5*idx*(func_df(div_x+ss-1)-func_df(div_y+ss-1));
+          gx_cx[ss]=idx*func_df(cx+ss-1);
+          gx_cy[ss]=idx*func_df(cy+ss-1);
+        });
+        sweep(xoff-1,right+2,yoff-1,top+2,[&](int ss){
+          ez[ss]+=nu_xy*idy*bcell(gx_s+ss-nx,nx,func_df);
+          const double dxy_cx=idy*bcell(gx_cx+ss-nx,nx,func_df);
+          const double dxy_cy=idy*bcell(gx_cy+ss-nx,nx,func_df);
+          const double rho_sum=(ro[ss]+ro[ss-1])+(ro[ss-nx]+ro[ss-nx-1]);
+          product[ss]=nu_xy*(dxy_cx*dxy_cx+dxy_cy*dxy_cy)/rho_sum;
+        });
+        // Split each face or corner contribution in proportion to cell density.
+        // Each neighbor receives the same specific internal energy increment.
+        sweep(xoff,right,yoff,top,[&](int ss){
+          const double faces=qx[ss]+qx[ss+nx]+qy[ss]+qy[ss+1];
+          const double corners=product[ss]+product[ss+1]+product[ss+nx]+product[ss+nx+1];
+          heat[ss]+=heat_weight[rk]*ro[ss]*(faces+corners);
         });
       }
 
@@ -502,13 +557,14 @@ void HMHD2D::halls(double dt)
 #pragma omp single
 #endif
       { bound(val,nm,stxs,dnxs,stys,dnys); }
-      center_field();
+      center_field(rk == 2);
     }
 
 #ifdef _OPENMP
 #pragma omp for simd
 #endif
     for (int ss=0;ss<nd;ss++){
+      if constexpr (alpha > 0.0) pr[ss]+=(gam-1.0)*dt*heat[ss];
       en[ss]=mhd_energy(ro[ss],vx[ss],vy[ss],vz[ss],cx[ss],cy[ss],cz[ss],pr[ss],gam);
     }
   }

@@ -43,10 +43,10 @@ Random sequences differ from the legacy generator. Reproducibility requires the 
 
 Set the ion inertial length `di` in `hmhd2d_paras.cpp`. Each rank needs at least four physical cells along each axis. A global maximum determines the common Hall substep count. Hall substeps precede the MHD update, which includes viscous and resistive fluxes in h-MRX.
 
-Both cases use the following settings in `mymacros.hpp`.
+The skew-symmetric solver `halls()` uses the same [pressure update](../SERIAL/README.md#hall-pressure-update) as the serial code. All ranks use the global Hall rate to set the mixed hyperdiffusion coefficient.
 
-- `HALLP=1` holds gas pressure fixed during each Hall substep at the cost of total-energy conservation. With `HALLP=0`, only cells with nonpositive pressure after the final Hall RK stage recover their previous pressure.
-- `HDCOEF=0.0` disables [Hall hyperdiffusion](../SERIAL/README.md#hall-hyperdiffusion).
+- `HDCOEF=0.0` disables [Hall hyperdiffusion](../SERIAL/README.md#hall-hyperdiffusion) and keeps gas pressure fixed during Hall substeps. Positive values enable both diffusion and gas heating.
+- `HALLP` applies only to the alternative `hall_()` solver.
 - `D_ELE=1.0` sets the artificial electron inertial length to `min(dx,dy)`. Set both `di` and `D_ELE` to zero to disable Hall drift and electric-field filtering.
 
 The [electric-field correction](../SERIAL/README.md#artificial-electron-inertia) runs at every Hall and MHD RK stage. Each rank uses one OpenMP thread for the three distributed conjugate-gradient solves in a fixed order. Each iteration exchanges ghost values and sums inner products over all ranks. The summation order can change with the MPI layout, so small floating-point differences are expected.

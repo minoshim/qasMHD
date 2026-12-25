@@ -49,22 +49,23 @@ KHI, MRX, h-MRX, RMI, and RTI use `rand_noise_mt()` with `std::mt19937` when ran
 
 For a Hall-MHD case, set `HALL := 1` in the case Makefile. Set the ion inertial length `di` in the case's `hmhd2d_paras.cpp` and rebuild. The default `di=0.0` skips Hall subcycling. A nonzero value enables Hall substeps before each ideal MHD step.
 
-Set `HALLP` in the case's `mymacros.hpp` and rebuild. Density and momentum stay fixed during each Hall substep. The solver saves the gas pressure at the start of the substep and uses the updated cell-centered magnetic field after the final Runge–Kutta stage.
-
-- `HALLP=0` (default when omitted) advances total energy using its Hall flux. If the resulting gas pressure is zero or negative in a cell, the solver recomputes that cell's total energy using its saved pressure. This correction can change the energy integral.
-- `HALLP=1` (any nonzero value) holds gas pressure fixed in every cell by recomputing total energy from the saved pressure and updated magnetic field. This can suppress grid-scale temperature oscillations, at the cost of total-energy conservation. The ideal MHD step still evolves total energy in both modes.
+The skew-symmetric solver `halls()` holds density and momentum fixed during a Hall substep. It accumulates local hyperdiffusive heating at each RK3 stage, then updates gas pressure and reconstructs total energy with the final cell-centered magnetic field. With `HDCOEF=0`, gas pressure stays fixed. `HALLP` applies only to the alternative `hall_()` solver.
 
 ### Hall hyperdiffusion
 
 To damp grid-scale magnetic fluctuations, set `#define HDCOEF (0.25)` in the case's `mymacros.hpp` and rerun `make`. Omitting the macro or setting it to zero disables hyperdiffusion. The solver clamps the coefficient to `[0, 1]` and uses it in both directions.
 
-The Hall update adds fourth-derivative numerical diffusion to the tangential magnetic components (`By, Bz` at x-faces and `Bz, Bx` at y-faces). With `HALLP=0`, it also corrects the Hall total-energy flux. The in-plane magnetic field is advanced by constrained transport. When comparing coefficients, check the minimum thermal pressure as well as the magnetic fluctuations. Negative pressure can develop even with hyperdiffusion enabled.
+The directional terms use the same current as the skew-symmetric Hall update. A mixed derivative in the CT corner electric field damps checkerboard modes that vanish under cell centering. Its coefficient is `alpha * max_rate * dx² * dy² / 16`, using the clamped coefficient `alpha` and the maximum rate from `haldt()`. A pure checkerboard with zero cell-centered field produces no heat.
+
+Each face shares its heat between two cells and each corner among four, in proportion to their densities. Each contribution gives its neighbors the same increase in specific internal energy. Heating computed at a cell center stays in that cell.
+
+For a periodic, discretely divergence-free field with `D_ELE=0`, gas heating balances the magnetic energy loss up to time integration and roundoff errors. With artificial electron inertia, the Hall energy balance includes a magnetic gradient term absent from the stored total energy `en`.
 
 ### Artificial electron inertia
 
 Set `D_ELE` in the case's `mymacros.hpp` and assign `de=dr*D_ELE` after `setup_grid()` in the case's `paras()`. Here `dr=min(dx,dy)`. A value of `0` disables the correction and `1` sets the artificial length to one cell width on the finer axis.
 
-As in 1D, the filter solves `(1 − de² ∇²) Enew = Eorg` with unit reference density at every ideal and Hall RK stage. It corrects the two face fields and the CT corner field. Their increments also correct the total-energy flux during ideal MHD updates and during Hall updates with `HALLP=0`. The Hall timestep and the numerical flux use the same whistler speed cap.
+As in 1D, the filter solves `(1 − de² ∇²) Enew = Eorg` with unit reference density at every ideal and Hall RK stage. It corrects the two face fields and the CT corner field. Their increments also correct the total-energy flux during ideal MHD updates. The Hall timestep and the numerical flux use the same whistler speed cap.
 
 For `D_ELE > 0`, the solver infers each electric boundary from the density, momentum, and magnetic flags in that direction. A periodic direction needs no extra settings. At a reflecting boundary, the terms in `−v × B` and, when `di != 0`, `(curl B) × B / ρ` must give the same parity for that component. For example, an x boundary with even density, momentum parities `(−,+,+)`, and magnetic parities `(+,−,−)` gives `(Ex,Ey,Ez) = (−,+,+)`.
 

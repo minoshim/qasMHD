@@ -16,14 +16,14 @@
 #endif
 
 #ifndef HALLP
-#define HALLP (0)
+#define HALLP (1)
 #endif
 
 class HMHD2D: virtual public MHD2D{
 
 public:
   void paras();                 // Case-specific parameters, including di and de
-  double haldt();               // Hall CFL step, given filled magnetic and density ghosts
+  double haldt(double *rate_out=nullptr); // Hall CFL step and optional global rate
   HMHD2D(int*, char***, int);
   virtual ~HMHD2D() override=default;
 
@@ -36,7 +36,7 @@ protected:
   int ednys[3]={auto_electric_bc,auto_electric_bc,auto_electric_bc};
   // Advance one Hall substep. The caller supplies a Hall-stable dt and filled ghosts.
   void hall_(double dt);
-  void halls(double dt);        // Skew-symmetric Hall solver with fixed pressure and RK3
+  void halls(double dt, double max_rate=0.0); // Skew-symmetric Hall solver with RK3
   void crcte(double *fx_bz, double *fy_bz, double *fx_en, double *fy_en,
              double *ez, int stride, double *delta) override;
 

@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <limits>
 
-double HMHD2D::haldt()
+double HMHD2D::haldt(double *rate_out)
 {
   if (!std::isfinite(dx) || dx <= 0.0 || !std::isfinite(dy) || dy <= 0.0){
     mhd2d_io::abort_run("Invalid grid spacing in haldt().");
@@ -48,6 +48,7 @@ double HMHD2D::haldt()
                       "Hall wave-speed reduction failed.");
   const double dt_hall=cfl/max_rate;
   if (!std::isfinite(dt_hall) || dt_hall <= 0.0) mhd2d_io::abort_run("Invalid Hall time step in haldt().");
+  if (rate_out) *rate_out=max_rate;
   return dt_hall;
 }
 
@@ -55,14 +56,15 @@ void HMHD2D::hall_subcycles(double dt_step)
 {
   if (di == 0.0) return;
   // Choose equal Hall substeps at the start of each MHD step.
-  const double ratio=dt_step/haldt();
+  double max_rate;
+  const double ratio=dt_step/haldt(&max_rate);
   if (!std::isfinite(ratio) || ratio >= std::numeric_limits<int>::max()){
     mhd2d_io::abort_run("Hall substep count exceeds the supported integer range.");
   }
   const int hmax=1+static_cast<int>(ratio);
   const double dt_hall=dt_step/hmax;
   if (dt_hall <= 0.0) mhd2d_io::abort_run("Hall substep underflow in hall_subcycles().");
-  for (int h=0;h<hmax;h++) halls(dt_hall);
+  for (int h=0;h<hmax;h++) halls(dt_hall,max_rate);
 }
 
 HMHD2D::HMHD2D(int *argc, char ***argv, int mnp) : MHD2D(argc,argv,mnp)
