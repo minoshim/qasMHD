@@ -240,8 +240,10 @@ void HMHD1D::halls(double dt)
       for (i=xoff-extra;i<=nx-xoff+extra;i++){
         const int ss=i;
         double rn=func_bc(ro+ss-1);
-	const double rp=0.5*(ro[ss-1]+ro[ss]);
-	rn=(rn <= 0.5*std::min(ro[ss-1],ro[ss]))?rp:rn;
+	if constexpr (ODR >= 3){
+	  const double rp=0.5*(ro[ss-1]+ro[ss]);
+	  rn=(rn <= 0.5*std::min(ro[ss-1],ro[ss]))?rp:rn;
+	}
         const double fac=di*bx[ss]/rn;
 
         if constexpr (ODR == 2){
