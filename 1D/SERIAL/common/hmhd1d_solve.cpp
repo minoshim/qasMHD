@@ -188,15 +188,21 @@ void HMHD1D::hall_(double dt)
 
 void HMHD1D::halls(double dt)
 {
-  // Skew-symmetric Hall update with fixed gas pressure
+  // Skew-symmetric Hall update with gas heating by hyperdiffusion
   int i,rk;
   static constexpr double rk_fac[3][2]={{0.0,1.0},{0.75,0.25},{1./3.,2./3.}};
+  static constexpr double heat_weight[3]={1./6.,1./6.,2./3.};
   const double dtdx=dt/dx;
   const double idx=1.0/dx;
   const double vphix=whistler_factor(idx);
   constexpr double alpha=std::clamp<double>(HDCOEF,0.0,1.0); // Hyper diffusion coef.
   constexpr auto func_bc=fcen[ODR-1];
   constexpr auto func_df=df1[ODR-1]; // Same flux difference as ideal MHD
+  // Match the curvature to func_df applied to a two-cell flux difference.
+  constexpr auto func_hd=[](const double *f){
+    if constexpr (ODR <= 2) return cal_d2f_2nd(f);
+    return 0.5*(cal_d2f_2nd(f)+cal_d2f_4th(f));
+  };
   constexpr int extra=(ODR >= 3) ? 1 : 0; // Extra face on each side for cal_df_4th
   const std::size_t nx_size=static_cast<std::size_t>(nx);
   const std::size_t old_size=2*nx_size; // By, Bz
@@ -205,6 +211,7 @@ void HMHD1D::halls(double dt)
   if (work.size() != required_size) work.resize(required_size);
   double *ut=work.data();
   double *fx=ut+old_size;
+  double *heat=fx+7; // Reuse the energy flux slot for each right cell's RK3 sum.
 
   // B @ cell center
   cx=bx;
@@ -264,11 +271,14 @@ void HMHD1D::halls(double dt)
         }
 
         if constexpr (alpha > 0.0){
-          // Hyper diffusion: difference of cell-centered kappa * d2B for all ODR.
           const double kl=0.125*alpha*vphix*std::fabs(cx[ss-1]/ro[ss-1]);
           const double kr=0.125*alpha*vphix*std::fabs(cx[ss]/ro[ss]);
-          fx[nm*ss+5]+=kr*cal_d2f_2nd(cy+ss)-kl*cal_d2f_2nd(cy+ss-1);
-          fx[nm*ss+6]+=kr*cal_d2f_2nd(cz+ss)-kl*cal_d2f_2nd(cz+ss-1);
+          const double d2y=func_hd(cy+ss),d2z=func_hd(cz+ss);
+          fx[nm*ss+5]+=kr*d2y-kl*func_hd(cy+ss-1);
+          fx[nm*ss+6]+=kr*d2z-kl*func_hd(cz+ss-1);
+
+          // Only the dissipated energy heats the gas. Apply dt/dx after stage 3.
+          heat[nm*ss]=(rk == 0 ? 0.0 : heat[nm*ss])+heat_weight[rk]*kr*(d2y*d2y+d2z*d2z);
         }
       }
 
@@ -284,12 +294,13 @@ void HMHD1D::halls(double dt)
         mhd_updt1d(by+ss,ut[ss],&fx[nm*ss+5],dtdx,rk_fac[rk],nm,func_df);
         mhd_updt1d(bz+ss,ut[nx+ss],&fx[nm*ss+6],dtdx,rk_fac[rk],nm,func_df);
       }
-      // Update total energy using updated B and initial v,P
+      // Reconstruct total energy with the final B and the heated gas pressure.
       if (rk == 2){
 #ifdef _OPENMP
 #pragma omp for simd nowait
 #endif
         for (i=xoff;i<nx-xoff;i++){
+          if constexpr (alpha > 0.0) pr[i]+=(gam-1.0)*dtdx*heat[nm*i];
           en[i]=mhd_energy(ro[i],vx[i],vy[i],vz[i],cx[i],cy[i],cz[i],pr[i],gam);
         }
       }
@@ -323,7 +334,7 @@ void HMHD1D::crcte_pair(double *fx, double *delta)
     }
   }
 
-  if (!delta) return; // Only the two magnetic fluxes are needed in pressure-preserving Hall steps.
+  if (!delta) return; // No total energy flux to correct in this Hall step.
   // Both corrections are ready. Accumulate them in the original order at each face.
 #ifdef _OPENMP
 #pragma omp for

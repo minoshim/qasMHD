@@ -35,7 +35,7 @@ The wave and h-wave problems use `rand_noise_mt()` with a local `std::mt19937` d
 
 ### Hall hyperdiffusion
 
-In `h-wave` and `h-shock`, `halls()` uses a skew-symmetric Hall update with RK3. It restores the initial gas pressure of each Hall substep, so magnetic energy lost to hyperdiffusion does not heat the gas. The shared `HALLP` setting defaults to `1` and applies only to the alternative `hall_()` solver.
+In `h-wave` and `h-shock`, `halls()` uses a skew-symmetric Hall update with RK3. It accumulates the local heating from magnetic hyperdiffusion at each RK stage, then adds it to the gas pressure and reconstructs the total energy at the end of each Hall substep. With `HDCOEF=0`, the gas pressure stays fixed during the Hall update. The shared `HALLP` setting defaults to `1` and applies only to the alternative `hall_()` solver.
 
 Both cases set `D_ELE` to `0.0` (off) and `HDCOEF` to `(2.0/3.0)` in `mymacros.hpp`. `D_ELE` sets the artificial electron inertial length in grid spacings. `HDCOEF` controls fourth-derivative diffusion of `By` and `Bz` and is clamped to `[0, 1]`. Larger values damp short-wavelength whistler waves more strongly. Set either macro to `0.0` or omit it to disable that effect, then rerun `make`.
 
