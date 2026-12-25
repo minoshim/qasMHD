@@ -240,7 +240,8 @@ void HMHD1D::halls(double dt)
       for (i=xoff-extra;i<=nx-xoff+extra;i++){
         const int ss=i;
         double rn=func_bc(ro+ss-1);
-        if (rn <= 0.0) rn=0.5*(ro[ss-1]+ro[ss]);
+	const double rp=0.5*(ro[ss-1]+ro[ss]);
+	rn=(rn <= 0.5*std::min(ro[ss-1],ro[ss]))?rp:rn;
         const double fac=di*bx[ss]/rn;
 
         if constexpr (ODR == 2){
@@ -261,11 +262,11 @@ void HMHD1D::halls(double dt)
         }
 
         if constexpr (alpha > 0.0){
-          // Hyper diffusion
-          const double smax=vphix*std::fabs(bx[ss]/std::min(ro[ss-1],ro[ss]));
-          const double scale=0.125*alpha*smax;
-          fx[nm*ss+5]+=scale*(cy[ss+1]-3.0*(cy[ss]-cy[ss-1])-cy[ss-2]);
-          fx[nm*ss+6]+=scale*(cz[ss+1]-3.0*(cz[ss]-cz[ss-1])-cz[ss-2]);
+          // Hyper diffusion: difference of cell-centered kappa * d2B for all ODR.
+          const double kl=0.125*alpha*vphix*std::fabs(cx[ss-1]/ro[ss-1]);
+          const double kr=0.125*alpha*vphix*std::fabs(cx[ss]/ro[ss]);
+          fx[nm*ss+5]+=kr*cal_d2f_2nd(cy+ss)-kl*cal_d2f_2nd(cy+ss-1);
+          fx[nm*ss+6]+=kr*cal_d2f_2nd(cz+ss)-kl*cal_d2f_2nd(cz+ss-1);
         }
       }
 
@@ -281,7 +282,7 @@ void HMHD1D::halls(double dt)
         mhd_updt1d(by+ss,ut[ss],&fx[nm*ss+5],dtdx,rk_fac[rk],nm,func_df);
         mhd_updt1d(bz+ss,ut[nx+ss],&fx[nm*ss+6],dtdx,rk_fac[rk],nm,func_df);
       }
-      // Restore the substep's initial pressure after the final magnetic update.
+      // Update total energy using updated B and initial v,P
       if (rk == 2){
 #ifdef _OPENMP
 #pragma omp for simd nowait
@@ -361,10 +362,7 @@ void HMHD1D::crcte(double *fbt, double *delta_fbt, int nm, const double *ro, int
     etmp[i]=etmp[nx+i]=fbt[nm*i];
     dummy[i]=1.0;
   }
-#ifdef _OPENMP
-#pragma omp simd
-#endif
-  for (int i=1;i<nx;i++) ro_face[i]=0.5*(ro[i-1]+ro[i]);
+  // for (int i=1;i<nx;i++) ro_face[i]=0.5*(ro[i-1]+ro[i]);
   // eorg2enew(&etmp[0*nx],&etmp[1*nx],ro_face,dnx);
   eorg2enew(&etmp[0*nx],&etmp[1*nx],dummy,dnx);
   // Compute the correction against the original flux before overwriting it.
