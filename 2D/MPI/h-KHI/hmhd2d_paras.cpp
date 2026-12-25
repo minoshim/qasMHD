@@ -5,7 +5,7 @@ void HMHD2D::paras()
   // Simulation parameters
   setgam(2.0);
   const double xmin_value=0.0;
-  const double xmax_value=20.0;
+  const double xmax_value=2.0*M_PI;
   const double ymin_value=0.0;
   const double ymax_value=ymin_value+(xmax_value-xmin_value)*(double)YMESH/XMESH;
   // Physical domain bounds (xmin, xmax, ymin, ymax), excluding ghost cells.
@@ -38,6 +38,6 @@ void HMHD2D::paras()
   ednys[2]=-1;                  // Ez
 
   // Hall parameters
-  di=1e0; // Ion inertial length
+  di=4e0; // Ion inertial length
   de=dr*D_ELE;
 }
