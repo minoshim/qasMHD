@@ -62,7 +62,7 @@ void HMHD2D::hall_subcycles(double dt_step)
   const int hmax=1+static_cast<int>(ratio);
   const double dt_hall=dt_step/hmax;
   if (dt_hall <= 0.0) mhd2d_io::abort_run("Hall substep underflow in hall_subcycles().");
-  for (int h=0;h<hmax;h++) hall_(dt_hall);
+  for (int h=0;h<hmax;h++) halls(dt_hall);
 }
 
 HMHD2D::HMHD2D(int *argc, char ***argv, int mnp) : MHD2D(argc,argv,mnp)

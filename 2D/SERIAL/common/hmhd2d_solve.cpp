@@ -319,3 +319,197 @@ void HMHD2D::hall_(double dt)
 #endif
   }
 }
+
+void HMHD2D::halls(double dt)
+{
+  // Skew-symmetric Hall update with fixed gas pressure and three RK stages.
+  if (di == 0.0 || dt == 0.0) return;
+  static constexpr double rk_fac[3][2]={{0.0,1.0},{0.75,0.25},{1./3.,2./3.}};
+  constexpr auto func_bc=fcen[ODR-1];
+  constexpr auto func_df=df1[ODR-1];
+  constexpr double alpha=std::clamp<double>(HDCOEF,0.0,1.0);
+  const double idx=1.0/dx,idy=1.0/dy;
+  const double dtdx=dt/dx,dtdy=dt/dy;
+  const double vphix=whistler_factor(M_PI*std::abs(di)*idx);
+  const double vphiy=whistler_factor(M_PI*std::abs(di)*idy);
+  const int right=nx-xoff,top=ny-yoff;
+  const int centered[2]={0,0};
+
+  const std::size_t cells=nd;
+  static thread_local std::vector<double> work;
+  resize_work(work,(alpha > 0.0 ? 15 : 12)*cells);
+  double *old=work.data(); // Bx, By, Bz before RK stage 1
+  double *qx=old+3*cells,*qy=qx+cells;
+  double *jx=qy+cells,*jy=jx+cells,*jz=jy+cells;
+  double *product=jz+cells; // Reused for the products interpolated back to faces or corners
+  double *fx_bz=product+cells,*fy_bz=fx_bz+cells,*ez=fy_bz+cells;
+  double *jz2=alpha > 0.0 ? ez+cells : nullptr;
+  double *kx=alpha > 0.0 ? jz2+cells : nullptr,*ky=alpha > 0.0 ? kx+cells : nullptr;
+  double *bc[]={cx,cy},*q[]={qx,qy};
+
+  // All threads enter each sweep. Its barrier precedes the next stencil or halo exchange.
+  const auto sweep=[this](int ib, int ie, int jb, int je, const auto& body){
+#ifdef _OPENMP
+#pragma omp for
+#endif
+    for (int j=jb;j<je;j++){
+#ifdef _OPENMP
+#pragma omp simd
+#endif
+      for (int i=ib;i<ie;i++) body(nx*j+i);
+    }
+  };
+  const auto center_field=[&](){
+    sweep(xoff,right,yoff,top,[&](int ss){
+      cx[ss]=bcell(bx+ss,1,func_bc);
+      cy[ss]=bcell(by+ss,nx,func_bc);
+    });
+#ifdef _OPENMP
+#pragma omp single
+#endif
+    { bound(bc,2,centered,dnxs+4,centered,dnys+4); }
+  };
+
+  for (int ss=0;ss<nd;ss++){
+    if (!(ro[ss] > 0.0) || !std::isfinite(ro[ss])){
+      mhd2d_io::abort_run("Hall flux requires finite positive density, including ghost cells.");
+    }
+  }
+  for (int m=0;m<3;m++) cpy_array(old+m*cells,val[4+m],nd);
+
+#ifdef _OPENMP
+#pragma omp parallel
+#endif
+  {
+    center_field();
+#ifdef _OPENMP
+#pragma omp for simd
+#endif
+    for (int ss=0;ss<nd;ss++) prmtv(ss); // Retain the substep's initial velocity and pressure.
+
+    for (int rk=0;rk<3;rk++){
+      // Q = P^T P B is the gradient of the cell-centered magnetic energy.
+      sweep(xoff,right+1,yoff,top,[&](int ss){ qx[ss]=bcell(cx+ss-1,1,func_bc); });
+      sweep(xoff,right,yoff,top+1,[&](int ss){ qy[ss]=bcell(cy+ss-nx,nx,func_bc); });
+#ifdef _OPENMP
+#pragma omp single
+#endif
+      { bound(q,2,stxs+4,dnxs+4,stys+4,dnys+4); }
+
+      // J = C^T Q. Evaluate the extra currents from filled ghosts so the two
+      // derivatives in Jz need not have the same reflection parity.
+      sweep(1,nx-1,2,ny-1,[&](int ss){
+        jx[ss]=+idy*bcell(bz+ss-nx,nx,func_df); // y-face
+      });
+      sweep(2,nx-1,1,ny-1,[&](int ss){
+        jy[ss]=-idx*func_df(bz+ss-1);           // x-face
+      });
+      sweep(2,nx-1,2,ny-1,[&](int ss){
+        jz[ss]=idx*func_df(qy+ss-1)-idy*bcell(qx+ss-nx,nx,func_df); // corner
+        if constexpr (alpha > 0.0){
+          // Use CT faces directly so hyperdiffusion sees checkerboard modes lost in Q.
+          jz2[ss]=idx*(by[ss]-by[ss-1])-idy*(bx[ss]-bx[ss-nx]);
+        }
+      });
+
+      if constexpr (alpha > 0.0){
+        // Cell-centered kappa = nu4 / grid_spacing^3, as in HMHD1D::halls().
+        sweep(2,nx-2,2,ny-2,[&](int ss){
+          hallv(ss,idx,idy,false);
+          // Use the face RMS to avoid cancellation when adjacent faces have opposite signs.
+          const double bx_rms=std::sqrt(0.5*(bx[ss]*bx[ss]+bx[ss+1]*bx[ss+1]));
+          const double by_rms=std::sqrt(0.5*(by[ss]*by[ss]+by[ss+nx]*by[ss+nx]));
+          kx[ss]=0.125*alpha*(std::abs(hx[ss])+vphix*(bx_rms/ro[ss]));
+          ky[ss]=0.125*alpha*(std::abs(hy[ss])+vphiy*(by_rms/ro[ss]));
+        });
+      }
+
+      // Use the same self-adjoint K on both members of each current pair.
+      // For ODR=2, K = (4 A_face - T^T A_center T)/3 gives the compact 1D flux.
+      for (int dir=0;dir<2;dir++){
+        const bool along_x=(dir == 0);
+        const int normal=along_x ? 1 : nx,transverse=along_x ? nx : 1;
+        const double *bn=along_x ? bx : by,*cn=along_x ? cx : cy;
+        const double *jn=along_x ? jx : jy,*jt=along_x ? jy : jx;
+        const double *kappa=along_x ? kx : ky;
+        double *flux=along_x ? fx_bz : fy_bz;
+        const auto apply_k=[&](int ss, const auto& f){
+          double rn=bcell(ro+ss-normal,normal,func_bc);
+	  if constexpr (ODR >= 3){
+	    const double rp=0.5*(ro[ss-normal]+ro[ss]);
+	    rn=(rn <= 0.5*std::min(ro[ss-normal],ro[ss]))?rp:rn;
+	  }
+          const double v=f(ss);
+          const double af=di*bn[ss]/rn;
+          if constexpr (ODR == 2){
+            const double al=di*cn[ss-normal]/ro[ss-normal],ar=di*cn[ss]/ro[ss];
+            return (16.0*af*v-al*(f(ss-normal)+v)-ar*(v+f(ss+normal)))/12.0;
+          }
+          return af*v;
+        };
+
+        // Kz Ty Jx or Kz Tx Jy at centers, including ghosts needed for T^T.
+        sweep(along_x ? 1 : xoff,along_x ? nx-1 : right,
+              along_x ? yoff : 1,along_x ? top : ny-1,[&](int ss){
+          product[ss]=(di*bz[ss]/ro[ss])*bcell(jn+ss,transverse,func_bc);
+        });
+
+        // +Ey = Kx Ty Jz - Tx^T (Kz Ty Jx), -Ex = Ky Tx Jz - Ty^T (Kz Tx Jy).
+        // Include one extra face on either side for the fourth-order CT stencil.
+        const int ib=along_x ? xoff-1 : xoff,ie=along_x ? right+2 : right;
+        const int jb=along_x ? yoff : yoff-1,je=along_x ? top : top+2;
+        sweep(ib,ie,jb,je,[&](int ss){
+          const auto tjz=[&](int s){ return bcell(jz+s,transverse,func_bc); };
+          flux[ss]=apply_k(ss,tjz)-bcell(product+ss-normal,normal,func_bc);
+          if constexpr (alpha > 0.0){
+            // Both Bz fluxes reduce to the difference of kappa times curvature.
+            const double d2l=bz[ss]-2.0*bz[ss-normal]+bz[ss-2*normal];
+            const double d2r=bz[ss+normal]-2.0*bz[ss]+bz[ss-normal];
+            flux[ss]+=kappa[ss]*d2r-kappa[ss-normal]*d2l;
+          }
+        });
+
+        // Ez = Tx^T (Ky Jx) - Ty^T (Kx Jy). Interpolate the entire product.
+        sweep(along_x ? ib : 1,along_x ? ie : nx-1,
+              along_x ? 1 : jb,along_x ? ny-1 : je,[&](int ss){
+          product[ss]=apply_k(ss,[&](int s){ return jt[s]; });
+        });
+        sweep(xoff-1,right+2,yoff-1,top+2,[&](int ss){
+          const double value=bcell(product+ss-transverse,transverse,func_bc);
+          if (along_x) ez[ss]=-value;
+          else ez[ss]+=value;
+          if constexpr (alpha > 0.0){
+            // -G2(nu4 D2 jz2), with nu4 averaged to the transverse face.
+            const double kl=0.5*(kappa[ss-normal]+kappa[ss-normal-transverse]);
+            const double kr=0.5*(kappa[ss]+kappa[ss-transverse]);
+            ez[ss]-=(along_x ? dx : dy)*(kr*(jz2[ss+normal]-jz2[ss])-kl*(jz2[ss]-jz2[ss-normal]));
+          }
+        });
+      }
+
+      crcte(fx_bz,fy_bz,nullptr,nullptr,ez,1,jx);
+      
+      sweep(xoff,right,yoff,top,[&](int ss){
+        mhd_updt2d(bz+ss,old[2*cells+ss],fx_bz+ss,fy_bz+ss,dtdx,dtdy,rk_fac[rk],1,nx,func_df);
+      });
+      sweep(xoff,right+1,yoff,top,[&](int ss){
+        mhd_updt2d_ctb(bx+ss,old[ss],ez+ss,dtdy,rk_fac[rk],nx,func_df);
+      });
+      sweep(xoff,right,yoff,top+1,[&](int ss){
+        mhd_updt2d_ctb(by+ss,old[cells+ss],ez+ss,-dtdx,rk_fac[rk],1,func_df);
+      });
+#ifdef _OPENMP
+#pragma omp single
+#endif
+      { bound(val,nm,stxs,dnxs,stys,dnys); }
+      center_field();
+    }
+
+#ifdef _OPENMP
+#pragma omp for simd
+#endif
+    for (int ss=0;ss<nd;ss++){
+      en[ss]=mhd_energy(ro[ss],vx[ss],vy[ss],vz[ss],cx[ss],cy[ss],cz[ss],pr[ss],gam);
+    }
+  }
+}

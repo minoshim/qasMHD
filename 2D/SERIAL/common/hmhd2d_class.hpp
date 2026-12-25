@@ -36,6 +36,7 @@ protected:
   int ednys[3]={auto_electric_bc,auto_electric_bc,auto_electric_bc};
   // Advance one Hall substep. The caller supplies a Hall-stable dt and filled ghosts.
   void hall_(double dt);
+  void halls(double dt);        // Skew-symmetric Hall solver with fixed pressure and RK3
   void crcte(double *fx_bz, double *fy_bz, double *fx_en, double *fy_en,
              double *ez, int stride, double *delta) override;
 
