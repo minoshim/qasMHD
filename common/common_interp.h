@@ -13,7 +13,7 @@ inline double cal_fcen_2nd(const double *f) /* 2nd order */
 }
 inline double cal_fcen_4th(const double *f) /* 4th order */
 {
-  return(0.0625*(9.0*(f[0]+f[1])-(f[-1]+f[2])));
+  return(0.0625*(18.0*cal_fcen_2nd(f)-(f[-1]+f[2])));
 }
 
 /* Central difference */
