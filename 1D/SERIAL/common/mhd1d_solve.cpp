@@ -5,9 +5,18 @@
 
 void MHD1D::ideal(double dt)
 {
-  // 1D ideal MHD simulation
+  const double vphix=whistler_factor(1.0/dx);
+  if (vphix != 0.0) ideal_impl<true>(dt,vphix);
+  else ideal_impl<false>(dt,vphix);
+}
+
+template<bool Hall>
+void MHD1D::ideal_impl(double dt, double vphix)
+{
+  // Advance the ideal and Hall fluxes from the same state at each RK stage.
   int i,ss,rk;
-  static const double rk_fac[3][2]={{0.0,1.0},{0.5+(R_K-2)*0.25,0.5-(R_K-2)*0.25},{1./3.,2./3.}};
+  constexpr int nrk=Hall ? 3 : R_K; // Centered Hall waves require RK3.
+  static constexpr double rk_fac[3][2]={{0.0,1.0},{0.5+(nrk-2)*0.25,0.5-(nrk-2)*0.25},{1./3.,2./3.}};
   const double dtdx=dt/dx;
   const auto func_flux=riemann[RMN];
   constexpr auto func_lr=interpol[ODR-1];
@@ -27,7 +36,7 @@ void MHD1D::ideal(double dt)
   cz=bz;
   
   /* Runge-kutta stage */
-  for (rk=0;rk<R_K;rk++){
+  for (rk=0;rk<nrk;rk++){
 #ifdef _OPENMP
 #pragma omp parallel private(i,ss)
 #endif
@@ -102,10 +111,24 @@ void MHD1D::ideal(double dt)
 	fx[nm*ss+6]=flux[6];	/* bz */
 	fx[nm*ss+7]=flux[7];	/* en */
       }
-      // Reuse the left states as scratch after the flux loop's implicit barrier.
-      double *delta=ul;
-      // HMHD1D applies the electric-field correction here when de != 0.
-      crcte_pair(fx,delta);
+      // Reuse the right and left states as separate scratch arrays.
+      double *fen=ur;
+      if constexpr (Hall) hall_flux(fx,fen,vphix);
+      crcte_pair(fx,ul); // Correct the combined electric field once.
+
+      if constexpr (Hall){
+        // Hall energy transport is already a two-face difference at every ODR.
+        // Convert the MHD flux (including the electric-field correction) first:
+        // D4(g) = D2((26*g[i]-g[i-1]-g[i+1])/24). Then use D2 once on the sum.
+#ifdef _OPENMP
+#pragma omp for simd
+#endif
+        for (i=xoff;i<=nx-xoff;i++){
+          const double *g=fx+nm*i+7;
+          if constexpr (ODR <= 2) fen[i]+=g[0];
+          else fen[i]+=(26.0*g[0]-g[-nm]-g[nm])/24.0;
+        }
+      }
 
       /* Update */
 #ifdef _OPENMP
@@ -121,7 +144,11 @@ void MHD1D::ideal(double dt)
 	mhd_updt1d(val1[3],val0[3],&fx[nm*ss+3],dtdx,rk_fac[rk],nm,func_df); // mz
 	mhd_updt1d(val1[5],val0[5],&fx[nm*ss+5],dtdx,rk_fac[rk],nm,func_df); // by
 	mhd_updt1d(val1[6],val0[6],&fx[nm*ss+6],dtdx,rk_fac[rk],nm,func_df); // bz
-	mhd_updt1d(val1[7],val0[7],&fx[nm*ss+7],dtdx,rk_fac[rk],nm,func_df); // en
+        if constexpr (Hall){
+          mhd_updt1d(val1[7],val0[7],fen+ss,dtdx,rk_fac[rk],1,cal_df_2nd);
+        } else{
+          mhd_updt1d(val1[7],val0[7],&fx[nm*ss+7],dtdx,rk_fac[rk],nm,func_df);
+        }
       }
       
     } // OpenMP

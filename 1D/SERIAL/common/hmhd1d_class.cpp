@@ -18,14 +18,23 @@ void check_inertial_lengths(double di, double de)
 
 }
 
-double HMHD1D::haldt()
+double HMHD1D::whistler_factor(double idx) const
 {
-  // Return time step for Hall term to satisfy CFL condition
+  // Use the same wavenumber cap for the CFL speed and hyperdiffusion.
   check_inertial_lengths(di,de);
-  if (!std::isfinite(dx) || dx <= 0.0){
-    std::fprintf(stderr,"Invalid grid spacing in haldt(): dx=%.17g\n",dx);
+  if (!std::isfinite(idx) || idx <= 0.0){
+    std::fprintf(stderr,"Invalid grid spacing in whistler_factor(): dx=%.17g\n",dx);
     std::exit(EXIT_FAILURE);
   }
+  const double kgrid=M_PI*idx;
+  // k/(1 + de^2 k^2) reaches its maximum 1/(2 de) at k = 1/de.
+  const double kcap=(de > 0.0) ? std::min(kgrid,0.5/de) : kgrid;
+  return di*kcap;
+}
+
+double HMHD1D::haldt()
+{
+  // Return time step for the split Hall solver.
   const double idx=1.0/dx;
   const double vphix=whistler_factor(idx);
   double vtmp=0.0,vmax=1.0;

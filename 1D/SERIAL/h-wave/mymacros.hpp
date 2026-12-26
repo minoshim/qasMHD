@@ -15,7 +15,7 @@
 #define MUSCL_LIMITER (0) /* 0=Minmod, 1=MC, 2=van Leer, 3=Koren, 4=Smooth Koren */
 
 // "Artificial" electron inertia length relative to grid width
-#define D_ELE (0.0)
+#define D_ELE (1.0)
 
 // Hyper diffusion for Hall MHD (<=1. Default = 2/3)
 #define HDCOEF (2.0/3.0)

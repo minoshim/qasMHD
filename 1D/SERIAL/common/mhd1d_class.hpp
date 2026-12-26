@@ -51,8 +51,13 @@ protected:
   void setup_grid(double, double); // Set computational domain and grid
   double advance_time(int flg); // Advance the clock and return the step used by the solvers
   void bound(double *val[], int nm, const int dnxs[]); // Set boundary condition
-  virtual void hall_subcycles(double) {} // Before the ideal step in Hall MHD
-  void ideal(double);		// ideal MHD solver
+  virtual void hall_subcycles(double) {} // Retained for the split Hall solver
+  virtual double whistler_factor(double) const { return 0.0; }
+  // Called by the whole RK team. Add magnetic fluxes to fx and return the
+  // two-point Hall energy flux in the first nx entries of the scratch array.
+  virtual void hall_flux(double *, double *, double) {}
+  void ideal(double);		// MHD and optional Hall fluxes in a single RK update
+  template<bool Hall> void ideal_impl(double dt, double vphix);
   // No-op in MHD1D. HMHD1D overrides this to correct the face electric fields
   // and total-energy flux when artificial electron inertia is enabled.
   // Called by the whole RK team with the face fluxes and 2*nx scratch entries.

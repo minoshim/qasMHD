@@ -31,6 +31,8 @@ public:
 
 protected:
   void hall_subcycles(double dt_step) override;
+  double whistler_factor(double idx) const override;
+  void hall_flux(double *fx, double *work, double vphix) override;
   double *hx,*hy,*hz;		// Hall velocity
   double di=0.0,de=0.0;		// Ion and artificial electron inertial lengths
   void hall_(double);		// Hall term solver
@@ -53,13 +55,6 @@ protected:
 
 private:
   std::vector<double> hall_velocity; // Owns hx, hy and hz
-  double whistler_factor(double idx) const
-  {
-    // The same wavenumber cap sets the Hall CFL step and the LF dissipation.
-    const double kgrid=M_PI*idx;
-    const double kpeak=(de != 0.0) ? std::min(kgrid,1.0/de) : kgrid;
-    return di*kpeak;
-  }
 };
 
 #endif

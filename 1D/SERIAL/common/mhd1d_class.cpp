@@ -1,5 +1,6 @@
 #include "mhd1d_class.hpp"
 
+#include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <cstddef>
@@ -66,10 +67,17 @@ void MHD1D::setdt(int flg)
 {
   // Set time step to meet CFL, if flg is set
   if (flg){
+    const double vphix=whistler_factor(1.0/dx);
     double vtmp=0.0,vmax=1.0;
     for (int i=xoff;i<nx-xoff;i++){
+      if (!std::isfinite(ro[i]) || ro[i] <= 0.0){
+        std::fprintf(stderr,"Invalid density in setdt(): i=%d, x=%.17g, rho=%.17g\n",i,x[i],ro[i]);
+        std::exit(EXIT_FAILURE);
+      }
       prmtv(i);
       vtmp=std::fabs(vx[i])+vfast(i);
+      // The normal Hall velocity hx vanishes identically in 1D.
+      if (vphix != 0.0) vtmp+=vphix*std::fabs(cx[i]/ro[i]);
       if (!std::isfinite(vtmp)){
         std::fprintf(stderr,"Nonfinite wave speed in setdt(): i=%d, x=%.17g, speed=%.17g\n",
                      i,x[i],vtmp);
@@ -80,8 +88,13 @@ void MHD1D::setdt(int flg)
     dt=cfl*dx/vmax;
   }
   if (!dt_initialized){
-    nrec=static_cast<int>(std::ceil(dtrec/dt)); // Step for output
-    if (nrec < 1) nrec=1;
+    const double steps=std::ceil(dtrec/dt);
+    if (!std::isfinite(steps) || steps <= 0.0 ||
+        steps > std::numeric_limits<int>::max()/std::max(1,nout)){
+      std::fprintf(stderr,"Invalid step count in setdt(): dt=%.17g, steps per output=%.17g\n",dt,steps);
+      std::exit(EXIT_FAILURE);
+    }
+    nrec=static_cast<int>(steps);
     dt=dtrec/static_cast<double>(nrec);
     nmax=nrec*nout;			// Maximum step
     dt_initialized=true;
@@ -117,7 +130,6 @@ void MHD1D::exec_(int flg)
     const double dt_step=advance_time(flg);
 
     bound(val,nm,dnxs);
-    hall_subcycles(dt_step);
     ideal(dt_step);
     setdt(flg*(n % 2 == 0));
     

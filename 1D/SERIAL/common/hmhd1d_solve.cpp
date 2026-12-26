@@ -186,6 +186,100 @@ void HMHD1D::hall_(double dt)
   }
 }
 
+void HMHD1D::hall_flux(double *fx, double *work, double vphix)
+{
+  // Face i lies between cells i-1 and i. Reuse four nx-sized blocks of ur.
+  double *fen=work;
+  double *a=fen+nx;
+  double *qy=a+nx;
+  double *qz=qy+nx;
+  const double idx=1.0/dx;
+  constexpr double alpha=std::clamp<double>(HDCOEF,0.0,1.0);
+  constexpr auto func_df=df1[ODR-1];
+  constexpr int extra=(ODR >= 3) ? 1 : 0;
+  constexpr auto func_hd=[](const double *f){
+    if constexpr (ODR <= 2) return cal_d2f_2nd(f);
+    return 0.5*(cal_d2f_2nd(f)+cal_d2f_4th(f));
+  };
+
+  // Face Hall coefficient a and cell-centered q = kappa C B.
+#ifdef _OPENMP
+#pragma omp for simd
+#endif
+  for (int i=xoff-1-extra;i<=nx-xoff+extra;i++){
+    const double r2=cal_fcen_2nd(ro+i-1);
+    const double r4=cal_fcen_4th(ro+i-1);
+    const double rn=(ODR <= 2 || r4 <= 0.5*std::min(ro[i-1],ro[i])) ? r2 : r4;
+    a[i]=idx*di*bx[i]/rn;
+    if constexpr (alpha > 0.0){
+      const double k=0.125*alpha*vphix*std::fabs(cx[i]/ro[i]);
+      qy[i]=k*func_hd(cy+i);
+      qz[i]=k*func_hd(cz+i);
+    }
+  }
+
+  // Add -Ez and +Ey using the same staggered differences as halls().
+  const auto cell_a=[&](int i){ return idx*di*cx[i]/ro[i]; };
+#ifdef _OPENMP
+#pragma omp for simd nowait
+#endif
+  for (int i=xoff-extra;i<=nx-xoff+extra;i++){
+    double fy,fz;
+    if constexpr (ODR == 2){
+      const double al=cell_a(i-1),ar=cell_a(i);
+      fy=-(16.0*a[i]*(cz[i]-cz[i-1])-al*(cz[i]-cz[i-2])-ar*(cz[i+1]-cz[i-1]))/12.0;
+      fz=+(16.0*a[i]*(cy[i]-cy[i-1])-al*(cy[i]-cy[i-2])-ar*(cy[i+1]-cy[i-1]))/12.0;
+    } else{
+      fy=-a[i]*func_df(cz+i-1);
+      fz=+a[i]*func_df(cy+i-1);
+    }
+    if constexpr (alpha > 0.0){
+      fy+=qy[i]-qy[i-1];
+      fz+=qz[i]-qz[i-1];
+    }
+    fx[nm*i+5]+=fy;
+    fx[nm*i+6]+=fz;
+  }
+
+  // Antisymmetric energy transfer between cells i and j. L = -G^T a G
+  // for the staggered gradient G, or the compact stencil for ODR=2.
+  // The q terms leave kappa |C B|^2 / dx as heat without updating p.
+  const auto transfer=[&](int i, int r){
+    const int j=i+r;
+    double l,c=0.0;
+    if constexpr (ODR == 1){
+      l=a[j];
+      c=1.0;
+    } else if constexpr (ODR == 2){
+      l=(r == 1) ? (4.0/3.0)*a[j] : -cell_a(i+1)/12.0;
+      c=(r == 1) ? 1.0 : 0.0;
+    } else if (r == 1){
+      l=(27.0*(a[i]+a[i+2])+729.0*a[i+1])/576.0;
+      c=28.0/24.0;
+    } else if (r == 2){
+      l=-27.0*(a[i+1]+a[i+2])/576.0;
+      c=-1.0/24.0;
+    } else{
+      l=a[i+2]/576.0;
+    }
+    double flux=l*(cz[i]*cy[j]-cy[i]*cz[j]);
+    if constexpr (alpha > 0.0){
+      if (c != 0.0) flux+=c*(cy[i]*qy[j]-cy[j]*qy[i]+cz[i]*qz[j]-cz[j]*qz[i]);
+    }
+    return flux;
+  };
+
+  // Sum all cell pairs crossing each face, counting a distance-r pair on r faces.
+#ifdef _OPENMP
+#pragma omp for simd
+#endif
+  for (int i=xoff;i<=nx-xoff;i++){
+    fen[i]=transfer(i-1,1);
+    if constexpr (ODR >= 2) fen[i]+=transfer(i-2,2)+transfer(i-1,2);
+    if constexpr (ODR >= 3) fen[i]+=transfer(i-3,3)+transfer(i-2,3)+transfer(i-1,3);
+  }
+}
+
 void HMHD1D::halls(double dt)
 {
   // Skew-symmetric Hall update with gas heating by hyperdiffusion

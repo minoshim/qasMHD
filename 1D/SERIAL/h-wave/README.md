@@ -2,9 +2,9 @@
 This problem demonstrates the propagation of Hall-MHD waves in homogeneous plasma to confirm that the code successfully satisfies the linear dispersion.<br>
 Random white noise is added to the magnetic field and pressure, and their perturbations propagate as the whistler and ion cyclotron,  and magnetosonic waves.
 
-Both runs use `halls()` with [Hall hyperdiffusion](../README.md#hall-hyperdiffusion) set to `HDCOEF=(2.0/3.0)`. The other settings are `XMESH=256`, `RMN=2` (LHLLD), `ODR=4`, `R_K=3`, `CFL=0.4`, `DTREC=0.005`, and `N_OUT=4095`. The runs used GCC 16.2.0 (C++17, `-O2`) and `OMP_NUM_THREADS=2`.
+The figures below were generated with the earlier split solver `halls()` and [Hall hyperdiffusion](../README.md#hall-hyperdiffusion) set to `HDCOEF=(2.0/3.0)`. The current solver advances MHD and Hall fluxes together. The other settings are `XMESH=256`, `RMN=2` (LHLLD), `ODR=4`, `R_K=3`, `CFL=0.4`, `DTREC=0.005`, and `N_OUT=4095`. The runs used GCC 16.2.0 (C++17, `-O2`) and `OMP_NUM_THREADS=2`.
 
-To reproduce the figures, keep `di=1e-2` in `hmhd1d_paras.cpp` and `beta=10.0` and seed `10` in `mhd1d_init_.cpp`. Set `D_ELE` to `0.0` or `1.0` in `mymacros.hpp`, then rebuild and run as described in the [SERIAL guide](../README.md). In an interactive Python session, execute:
+To run the same cases, keep `di=1e-2` in `hmhd1d_paras.cpp` and `beta=10.0` and seed `10` in `mhd1d_init_.cpp`. Set `D_ELE` to `0.0` or `1.0` in `mymacros.hpp`, then rebuild and run as described in the [SERIAL guide](../README.md). In an interactive Python session, execute:
 
 ```pycon
 >>> exec(open("batch_a.py").read())
